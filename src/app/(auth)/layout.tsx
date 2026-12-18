@@ -1,12 +1,6 @@
-import { Check } from "lucide-react";
+import { AuthShowcase } from "@/components/auth/auth-showcase";
 import { Logo } from "@/components/layout/logo";
 import { siteConfig } from "@/config/site";
-
-const BENEFITS = [
-  "Start free, no credit card required",
-  "Your data is private and protected by row-level security",
-  "Upgrade, downgrade or cancel any time from Billing",
-] as const;
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -21,21 +15,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </footer>
       </div>
 
-      <aside className="hidden border-l border-border bg-muted/40 lg:flex lg:flex-col lg:justify-center lg:px-14 xl:px-20">
-        <div className="max-w-md space-y-8">
-          <p className="text-3xl font-semibold tracking-tight text-foreground text-balance">{siteConfig.tagline}</p>
-          <ul className="space-y-3">
-            {BENEFITS.map((benefit) => (
-              <li key={benefit} className="flex items-start gap-3 text-sm text-muted-foreground">
-                <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
-                  <Check className="size-3" aria-hidden="true" />
-                </span>
-                {benefit}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </aside>
+      <AuthShowcase />
     </div>
   );
 }

@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { filterRows, sortRows, validateWhere } from "@/lib/data/engine";
-import { authorizeDataset, badRequest, errorResponse, json, readJson } from "@/lib/data/http";
+import { authorizeDataset, authorizeDatasetRead, badRequest, errorResponse, json, readJson } from "@/lib/data/http";
 import { rowDataSchema } from "@/lib/data/schemas";
-import { applyActionDetailed, getRow, loadAllRows, queryRowsPage } from "@/lib/data/store";
+import { applyActionDetailed, isUuid, loadAllRows, queryRowsPage } from "@/lib/data/store";
+import type { Db } from "@/lib/data/store";
 import type { DataRow, Where } from "@/lib/data/types";
 
 const querySchema = z.object({
@@ -25,15 +26,22 @@ function rowMatchesSearch(row: DataRow, needle: string): boolean {
 /** GET /api/datasets/[id]/rows?search=&sort=&dir=&page=&pageSize=&where= */
 export async function GET(request: Request, ctx: RouteContext<"/api/datasets/[id]/rows">) {
   const { id } = await ctx.params;
-  const found = await authorizeDataset(id);
-  if (!found.ok) return found.response;
-  const { dataset, supabase } = found;
-
   const raw = Object.fromEntries(new URL(request.url).searchParams);
   for (const k of Object.keys(raw)) if (raw[k] === "") delete raw[k];
   const parsed = querySchema.safeParse(raw);
   if (!parsed.success) return badRequest("Those table options aren't valid.");
   const { search, sort, dir, page, pageSize } = parsed.data;
+  const offset = parsed.data.offset ?? (page - 1) * pageSize;
+
+  // The common case (no sort, no filter) needs nothing from the dataset to read its rows, so the
+  // rows are fetched at the same time as the ownership check instead of after it.
+  const prefetchRows =
+    !sort && !parsed.data.where && isUuid(id)
+      ? (db: Db) => queryRowsPage(db, { datasetId: id, search, direction: dir, numeric: false, offset, limit: pageSize })
+      : undefined;
+  const found = await authorizeDatasetRead(id, prefetchRows);
+  if (!found.ok) return found.response;
+  const { dataset, supabase } = found;
 
   const sortColumn = sort ? dataset.columns.find((c) => c.key === sort) : undefined;
   if (sort && !sortColumn) return badRequest("We can't sort by a column that doesn't exist.");
@@ -52,9 +60,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/datasets/[id
   }
 
   try {
-    const offset = parsed.data.offset ?? (page - 1) * pageSize;
     if (!where) {
-      const result = await queryRowsPage(supabase, {
+      const result = found.extra ?? await queryRowsPage(supabase, {
         datasetId: id,
         search,
         sortKey: sortColumn?.key,
@@ -96,9 +103,10 @@ export async function POST(request: Request, ctx: RouteContext<"/api/datasets/[i
       dataset: found.dataset,
       rowLimit: found.viewer.limits.rowsPerDataset,
     });
-    const rowId = result.changes[0]?.rowId;
-    const row = rowId ? await getRow(found.supabase, id, rowId) : null;
-    if (!row) throw new Error("inserted row not found");
+    // The change record already holds the stored row, so there is no need to read it back.
+    const change = result.changes[0];
+    if (!change?.rowId || !change.after) throw new Error("inserted row not found");
+    const row: DataRow = { id: change.rowId, position: change.position ?? 0, data: change.after, updatedAt: new Date().toISOString() };
     return json({ row, changeId: result.changeId }, 201);
   } catch (e) {
     return errorResponse(e, "rows:create");

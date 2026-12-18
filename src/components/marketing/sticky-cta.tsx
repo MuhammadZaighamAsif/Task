@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { useAccount } from "@/components/layout/use-account";
 import { buttonVariants } from "@/components/ui/button";
 import { nextVisibility, shouldShowStickyCta } from "@/components/marketing/sticky-cta-state";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ const END_IDS = ["final-cta", "site-footer"] as const;
  * and the footer. Hidden bars are `inert`, so they cannot be tabbed to.
  */
 export function StickyCta({ href = "/signup", label = "Get started free" }: { href?: string; label?: string }) {
+  const account = useAccount();
   const [visibility, setVisibility] = useState<Readonly<Record<string, boolean>>>({ [HERO_ID]: true });
 
   useEffect(() => {
@@ -36,7 +38,8 @@ export function StickyCta({ href = "/signup", label = "Get started free" }: { hr
     return () => observer.disconnect();
   }, []);
 
-  const show = shouldShowStickyCta({
+  // The sign-up bar is only for visitors: signed-in people never see it.
+  const show = account.status !== "user" && shouldShowStickyCta({
     heroVisible: visibility[HERO_ID] ?? true,
     endVisible: END_IDS.some((id) => visibility[id] === true),
   });

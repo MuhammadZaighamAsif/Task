@@ -5,10 +5,8 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { CheckoutNotice } from "@/components/billing/checkout-notice";
 import { siteConfig } from "@/config/site";
 import { TRIAL_DAYS } from "@/lib/billing/checkout-params";
-import { getProfileExtras, isTrialEligible } from "@/lib/billing/profile-extras";
-import { getViewer } from "@/lib/entitlements";
 import { getPlanLimits, USAGE_LABELS } from "@/lib/plans";
-import { PricingPlans, type PricingAccount } from "./pricing-plans";
+import { PricingPlansLive, PricingTrialNote } from "./pricing-live";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -92,24 +90,14 @@ function CellValue({ value }: { value: Cell }) {
   return <span className="tabular-nums">{value}</span>;
 }
 
-export default async function PricingPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ checkout?: string }>;
-}) {
-  const { checkout } = await searchParams;
-  const viewer = await getViewer();
-  const account: PricingAccount = !viewer || viewer.isGuest ? "visitor" : viewer.plan;
-  // Visitors have no account yet, so they have never had a trial. Read apart from the plan lookup.
-  const trialEligible =
-    !viewer || viewer.isGuest ? true : isTrialEligible(viewer.plan, await getProfileExtras(viewer.user.id));
+export default function PricingPage() {
   const rows = comparisonRows();
   const { free, pro } = siteConfig.plans;
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <SiteHeader />
-      {checkout === "cancelled" ? <CheckoutNotice /> : null}
+      <CheckoutNotice />
       <main id="main-content" className="flex-1">
         <section className="mx-auto w-full max-w-6xl px-4 pt-16 pb-10 text-center sm:px-6 sm:pt-20">
           <p className="text-sm font-medium text-primary">Pricing</p>
@@ -119,15 +107,11 @@ export default async function PricingPage({
           <p className="mx-auto mt-4 max-w-xl text-base text-pretty text-muted-foreground">
             Start on the {free.name} plan at no cost. Upgrade to {pro.name} when you need more. Cancel anytime, no contracts.
           </p>
-          {trialEligible && account !== "pro" ? (
-            <p className="mx-auto mt-3 max-w-xl text-sm font-medium text-foreground">
-              Try {pro.name} free for {TRIAL_DAYS} days. No card needed to start.
-            </p>
-          ) : null}
+          <PricingTrialNote />
         </section>
 
         <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
-          <PricingPlans account={account} trialEligible={trialEligible} />
+          <PricingPlansLive />
 
           <ul className="mx-auto mt-10 flex max-w-4xl flex-col items-center justify-center gap-x-8 gap-y-3 text-sm text-muted-foreground sm:flex-row">
             <li className="flex items-center gap-2">

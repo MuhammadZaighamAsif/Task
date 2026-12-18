@@ -1,17 +1,18 @@
 import type { NextRequest } from "next/server";
-import { buildCsp, cspHeaderName, generateNonce, isCspEnforced } from "@/lib/security/csp";
+import { NextResponse } from "next/server";
+import { buildCsp, cspHeaderName, isCspEnforced } from "@/lib/security/csp";
+import { isPublicPage } from "@/lib/security/public-pages";
 import { updateSession } from "@/lib/supabase/proxy";
 
 /**
- * Per request: create a CSP nonce, hand it to the app (x-nonce, and the policy
- * itself so Next.js can stamp its own scripts), refresh the Supabase session,
- * and send the policy on the response. Report-only unless CSP_ENFORCE=true.
+ * Per request: refresh the Supabase session and send the Content-Security-Policy header
+ * (report-only unless CSP_ENFORCE=true). The public marketing pages skip the session step:
+ * they are served from the CDN cache, never read the session on the server, and a request
+ * for them should not wait on anything.
  */
 export async function proxy(request: NextRequest) {
   const enforce = isCspEnforced(process.env.CSP_ENFORCE);
-  const nonce = generateNonce();
   const policy = buildCsp({
-    nonce,
     isDev: process.env.NODE_ENV === "development",
     plausibleDomain: process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN,
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -19,11 +20,7 @@ export async function proxy(request: NextRequest) {
   });
   const headerName = cspHeaderName(enforce);
 
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-nonce", nonce);
-  requestHeaders.set(headerName, policy);
-
-  const response = await updateSession(request, requestHeaders);
+  const response = isPublicPage(request.nextUrl.pathname) ? NextResponse.next() : await updateSession(request);
   response.headers.set(headerName, policy);
   return response;
 }

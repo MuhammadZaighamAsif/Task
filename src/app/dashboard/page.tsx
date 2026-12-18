@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { buildChecklist, isAllSet } from "@/components/dashboard/checklist";
+import { QuickActions } from "@/components/dashboard/quick-actions";
 import { ChecklistCard } from "@/components/dashboard/checklist-card";
 import { firstName } from "@/components/dashboard/format";
 import { RecentActivity } from "@/components/dashboard/recent-activity";
@@ -78,6 +79,8 @@ export default async function DashboardPage() {
       />
 
       {hasUsage ? null : <WelcomeCard />}
+
+      <QuickActions />
 
       <YourSpreadsheets
         datasets={spreadsheets.datasets}

@@ -114,7 +114,7 @@ export function DatasetManager({
   const [confirming, setConfirming] = useState(false);
 
   const ownWrite = useRef(false);
-  const { reload, updateRowLocal, replaceRowLocal, removeRowLocal } = table;
+  const { reload, updateRowLocal, replaceRowLocal, removeRowLocal, appendRowLocal } = table;
 
   const showLimit = useCallback(
     (failure: unknown): boolean => {
@@ -199,7 +199,9 @@ export function DatasetManager({
     try {
       const result = await removeRow(id, row.id);
       toastWithUndo("Row deleted", result.changeId);
-      afterOwnWrite();
+      // The table already dropped the row; only the count in the header needs to follow.
+      setDataset((current) => ({ ...current, rowCount: Math.max(0, current.rowCount - 1) }));
+      afterOwnWrite("cells");
     } catch (failure) {
       reload();
       toast.error(errorMessage(failure));
@@ -210,7 +212,14 @@ export function DatasetManager({
     try {
       const result = await insertRow(id, data);
       toastWithUndo("Row added", result.changeId);
-      afterOwnWrite();
+      if (!table.sort && !table.filtered && !table.hasMore) {
+        // Everything is on screen and unsorted, so the new row simply goes at the end: no refetch.
+        appendRowLocal(result.row);
+        setDataset((current) => ({ ...current, rowCount: current.rowCount + 1 }));
+        afterOwnWrite("cells");
+      } else {
+        afterOwnWrite();
+      }
       return null;
     } catch (failure) {
       if (showLimit(failure)) return "You've reached the row limit for your plan.";

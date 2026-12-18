@@ -164,6 +164,11 @@ export function useDatasetRows(datasetId: string, columns: readonly Column[], in
     );
   }, []);
 
+  /** Puts a row the server just created at the end of the table (valid only when every row is loaded and the order is the sheet's own). */
+  const appendRowLocal = useCallback((row: DataRow) => {
+    setLoaded((value) => (value ? { ...value, rows: appendRows(value.rows, [row]), total: value.total + 1 } : value));
+  }, []);
+
   const addChip = useCallback((chip: FilterChip) => setChips((value) => [...value, chip]), []);
   const removeChip = useCallback((id: string) => setChips((value) => value.filter((c) => c.id !== id)), []);
   const clearFilters = useCallback(() => {
@@ -204,5 +209,6 @@ export function useDatasetRows(datasetId: string, columns: readonly Column[], in
     updateRowLocal,
     replaceRowLocal,
     removeRowLocal,
+    appendRowLocal,
   };
 }

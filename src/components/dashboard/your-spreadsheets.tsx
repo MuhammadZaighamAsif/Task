@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileSpreadsheet, Upload } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Upload } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { pluralize, relativeTime } from "@/components/data/format";
@@ -57,22 +57,22 @@ export function YourSpreadsheets({
         ) : (
           <ul className="divide-y divide-border">
             {datasets.map((dataset) => (
-              <li key={dataset.id} className="flex items-center gap-3 py-2.5">
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                  <FileSpreadsheet aria-hidden="true" className="size-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">{dataset.name}</p>
-                  <p className="truncate text-xs text-muted-foreground tabular-nums">
-                    {pluralize(dataset.rowCount, "row")} · updated {relativeTime(dataset.updatedAt)}
-                  </p>
-                </div>
+              <li key={dataset.id}>
                 <Link
                   href={datasetPath(dataset.slug)}
                   aria-label={`Open ${dataset.name}`}
-                  className={cn(buttonVariants({ variant: "outline" }), "h-11 sm:h-8")}
+                  className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  Open
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                    <FileSpreadsheet aria-hidden="true" className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-foreground">{dataset.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground tabular-nums">
+                      {pluralize(dataset.rowCount, "row")} · updated {relativeTime(dataset.updatedAt)}
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                 </Link>
               </li>
             ))}

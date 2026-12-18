@@ -14,8 +14,8 @@ export function AuthCard({
 }) {
   return (
     <div className="w-full max-w-sm">
-      <div className="mb-8 space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+      <div className="mb-8 space-y-2.5">
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">{title}</h1>
         {description ? <p className="text-base text-muted-foreground">{description}</p> : null}
       </div>
       {children}

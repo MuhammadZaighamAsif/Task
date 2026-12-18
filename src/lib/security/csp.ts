@@ -3,7 +3,7 @@
  * tested; `src/proxy.ts` feeds it the per-request nonce and environment.
  *
  * What the app really loads:
- * - scripts: its own bundles (nonce + 'strict-dynamic'), the optional Plausible script
+ * - scripts: its own bundles and Next.js's inline bootstrap, the optional Plausible script
  * - styles: its own CSS plus inline style attributes/tags from Tailwind, Sonner and
  *   Base UI, so 'unsafe-inline' is allowed for styles only (a nonce here would
  *   make browsers ignore 'unsafe-inline')
@@ -13,8 +13,6 @@
  */
 
 export type CspOptions = {
-  /** Fresh, unguessable value for this request (see `generateNonce`). */
-  nonce: string;
   /** Development needs 'unsafe-eval' (React debugging) and the HMR websocket. */
   isDev?: boolean;
   /** `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`; the Plausible origin is allowed only when set. */
@@ -30,14 +28,6 @@ export const PLAUSIBLE_ORIGIN = "https://plausible.io";
 const SUPABASE_HOSTS = ["https://*.supabase.co", "wss://*.supabase.co"];
 const STRIPE_FORM_TARGETS = ["https://checkout.stripe.com", "https://billing.stripe.com"];
 
-/** A random per-request nonce. Uses Web Crypto, so it works in the proxy and in tests. */
-export function generateNonce(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary);
-}
-
 /** `https://host` and `wss://host` for a custom Supabase domain; empty for *.supabase.co or bad input. */
 function customSupabaseOrigins(supabaseUrl: string | undefined): string[] {
   if (!supabaseUrl) return [];
@@ -52,7 +42,6 @@ function customSupabaseOrigins(supabaseUrl: string | undefined): string[] {
 }
 
 export function buildCsp({
-  nonce,
   isDev = false,
   plausibleDomain,
   supabaseUrl,
@@ -62,8 +51,9 @@ export function buildCsp({
 
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
-    // 'strict-dynamic' lets nonce-trusted bundles load their own chunks; host sources are then ignored.
-    "script-src": ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...plausible, ...(isDev ? ["'unsafe-eval'"] : [])],
+    // No per-request nonce: a nonce forces every page to be rendered on every visit, which would stop the
+    // public pages being served from the CDN cache. Next.js's own inline bootstrap scripts need 'unsafe-inline'.
+    "script-src": ["'self'", "'unsafe-inline'", ...plausible, ...(isDev ? ["'unsafe-eval'"] : [])],
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "blob:"],
     "font-src": ["'self'", "data:"],

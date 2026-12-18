@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { authorize, authorizeDataset, badRequest, errorResponse, json, readJson } from "@/lib/data/http";
+import { authorize, authorizeDataset, authorizeDatasetRead, badRequest, errorResponse, json, readJson } from "@/lib/data/http";
 import { deleteDataset, updateDataset } from "@/lib/data/store";
 import { COLUMN_TYPES } from "@/lib/data/types";
 
@@ -21,7 +21,7 @@ const patchSchema = z
 /** GET /api/datasets/[id] */
 export async function GET(_request: Request, ctx: RouteContext<"/api/datasets/[id]">) {
   const { id } = await ctx.params;
-  const found = await authorizeDataset(id);
+  const found = await authorizeDatasetRead(id);
   if (!found.ok) return found.response;
   return json({ dataset: found.dataset });
 }

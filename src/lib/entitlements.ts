@@ -78,6 +78,18 @@ const loadViewer = cache(async (verify: boolean): Promise<Viewer | null> => {
 });
 
 /**
+ * Just "is someone signed in?" for read-only requests: the token is checked locally (no network),
+ * and the plan lookup is skipped. Row-level security still guards every query.
+ */
+export const getSignedInUserId = cache(async (): Promise<string | null> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (error || !claims?.sub || claims.is_anonymous === true) return null;
+  return claims.sub;
+});
+
+/**
  * The current user with their plan, or null when there is no session at all.
  * Plan is read from `profiles` on the server; never trust the client for it.
  * Pass `{ verify: true }` for sensitive changes (deleting the account, billing).

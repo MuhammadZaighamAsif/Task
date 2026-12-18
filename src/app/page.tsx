@@ -13,7 +13,6 @@ import { UseCases } from "@/components/marketing/use-cases";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { siteConfig } from "@/config/site";
-import { getViewer } from "@/lib/entitlements";
 import { publicEnv } from "@/lib/env";
 import { PRICING } from "@/lib/plans";
 
@@ -52,18 +51,6 @@ const jsonLd = {
   ],
 };
 
-/** The sign-up bar is only for visitors: signed-in users never see it. */
-async function StickySignupBar() {
-  try {
-    // Shares the header's lookup for this request, so it adds no extra calls.
-    const viewer = await getViewer();
-    if (viewer && !viewer.isGuest) return null;
-  } catch {
-    // Treat an unreachable auth backend as signed out.
-  }
-  return <StickyCta />;
-}
-
 export default function HomePage() {
   return (
     <>
@@ -85,7 +72,7 @@ export default function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
       <Suspense fallback={null}>
-        <StickySignupBar />
+        <StickyCta />
       </Suspense>
     </>
   );

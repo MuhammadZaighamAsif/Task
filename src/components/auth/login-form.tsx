@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthNotice } from "@/components/auth/auth-notice";
@@ -22,6 +22,11 @@ export function LoginForm({ destination, initialError }: { destination: string; 
   const [formError, setFormError] = useState<string | null>(initialError);
   const [loading, setLoading] = useState(false);
 
+  // Warm up the page that follows sign-in while the person types.
+  useEffect(() => {
+    router.prefetch(destination);
+  }, [router, destination]);
+
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (loading) return;
@@ -37,17 +42,17 @@ export function LoginForm({ destination, initialError }: { destination: string; 
     setLoading(true);
     try {
       const { error } = await createClient().auth.signInWithPassword(parsed.data);
-      if (error) {
-        setFormError(friendlyAuthError(error, "login").text);
+      if (!error) {
+        // Signed in: the next page is rendered fresh with the new session, so no extra refresh is needed.
+        // The button stays busy until the page changes.
+        router.push(destination);
         return;
       }
-      router.push(destination);
-      router.refresh();
+      setFormError(friendlyAuthError(error, "login").text);
     } catch {
       setFormError(friendlyAuthError({ message: "network" }, "login").text);
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }
 
   return (

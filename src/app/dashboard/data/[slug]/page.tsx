@@ -11,15 +11,17 @@ export const metadata: Metadata = { title: "Spreadsheet" };
 
 export default async function DatasetPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const viewer = await getViewer();
-  if (!viewer || viewer.isGuest) redirect(`/login?next=${encodeURIComponent(datasetPath(slug))}`);
-
   // Addresses are readable names; an id (an older link, or a table that was just created) is sent to the name.
   const byId = isUuid(slug);
   if (!byId && !isSlug(slug)) notFound();
 
+  // The plan lookup and the dataset lookup are independent, so they run together.
   const supabase = await createClient();
-  const dataset = byId ? await getDataset(supabase, slug) : await getDatasetBySlug(supabase, slug);
+  const [viewer, dataset] = await Promise.all([
+    getViewer(),
+    byId ? getDataset(supabase, slug) : getDatasetBySlug(supabase, slug),
+  ]);
+  if (!viewer || viewer.isGuest) redirect(`/login?next=${encodeURIComponent(datasetPath(slug))}`);
   if (!dataset) notFound();
   if (byId) redirect(datasetPath(dataset.slug));
 

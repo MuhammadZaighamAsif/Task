@@ -6,13 +6,11 @@ import { publicEnv } from "@/lib/env";
  * Refresh the Supabase session cookie on every matched request, so Server
  * Components always see a valid session. Authorization is still checked in
  * each page and route handler; this only keeps the session fresh.
- *
- * `requestHeaders` are the headers forwarded to the app (the proxy adds the
- * CSP nonce to them); the cookie header is re-synced after a session refresh.
  */
-export async function updateSession(request: NextRequest, requestHeaders: Headers = request.headers) {
+export async function updateSession(request: NextRequest) {
   const forward = () => {
-    const headers = new Headers(requestHeaders);
+    // The cookie header is re-synced after a session refresh so Server Components see the new token.
+    const headers = new Headers(request.headers);
     const cookie = request.headers.get("cookie");
     if (cookie !== null) headers.set("cookie", cookie);
     return { headers };

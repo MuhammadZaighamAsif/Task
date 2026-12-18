@@ -1,7 +1,7 @@
 import "server-only";
 
 import { NextResponse } from "next/server";
-import { getViewer, type Viewer } from "@/lib/entitlements";
+import { getSignedInUserId, getViewer, type Viewer } from "@/lib/entitlements";
 import { LIMIT_REACHED, type LimitReachedBody } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -63,16 +63,40 @@ export async function authorize(): Promise<({ ok: true } & Authorized) | { ok: f
   return { ok: true, viewer, supabase: await createClient() };
 }
 
-/** Like authorize(), plus the dataset (RLS makes other people's datasets invisible: 404). */
-export async function authorizeDataset(
+/**
+ * Like authorize(), plus the dataset (RLS makes other people's datasets invisible: 404).
+ * The plan lookup, the dataset and an optional `extra` read all run at the same time, so the
+ * request waits for one database round trip instead of three in a row.
+ */
+export async function authorizeDataset<T = undefined>(
   id: string,
-): Promise<({ ok: true; dataset: DatasetSummary } & Authorized) | { ok: false; response: NextResponse }> {
-  const auth = await authorize();
-  if (!auth.ok) return auth;
+  extra?: (supabase: Db) => Promise<T>,
+): Promise<({ ok: true; dataset: DatasetSummary; extra: T } & Authorized) | { ok: false; response: NextResponse }> {
+  const supabase = await createClient();
   try {
-    const dataset = await getDataset(auth.supabase, id);
+    const [viewer, dataset, more] = await Promise.all([getViewer(), getDataset(supabase, id), extra ? extra(supabase) : Promise.resolve(undefined as T)]);
+    if (!viewer || viewer.isGuest) return { ok: false, response: json(UNAUTHENTICATED, 401) };
     if (!dataset) return { ok: false, response: json({ error: "not_found", message: "We couldn't find that dataset." }, 404) };
-    return { ...auth, dataset };
+    return { ok: true, viewer, supabase, dataset, extra: more };
+  } catch (e) {
+    return { ok: false, response: errorResponse(e, "authorizeDataset") };
+  }
+}
+
+/**
+ * For read-only requests: signed-in check (local, no plan lookup) plus the dataset, and an
+ * optional `extra` read, all at once. Use authorizeDataset when the plan's limits matter.
+ */
+export async function authorizeDatasetRead<T = undefined>(
+  id: string,
+  extra?: (supabase: Db) => Promise<T>,
+): Promise<({ ok: true; dataset: DatasetSummary; extra: T; supabase: Db }) | { ok: false; response: NextResponse }> {
+  const supabase = await createClient();
+  try {
+    const [userId, dataset, more] = await Promise.all([getSignedInUserId(), getDataset(supabase, id), extra ? extra(supabase) : Promise.resolve(undefined as T)]);
+    if (!userId) return { ok: false, response: json(UNAUTHENTICATED, 401) };
+    if (!dataset) return { ok: false, response: json({ error: "not_found", message: "We couldn't find that dataset." }, 404) };
+    return { ok: true, supabase, dataset, extra: more };
   } catch (e) {
     return { ok: false, response: errorResponse(e, "authorizeDataset") };
   }

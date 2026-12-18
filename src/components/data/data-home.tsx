@@ -22,18 +22,21 @@ export function DataHome({
   plan,
   datasetLimit,
   proDatasetLimit,
+  openBlankFirst = false,
 }: {
   initialDatasets: DatasetSummary[];
   loadFailed: boolean;
   plan: Plan;
   datasetLimit: number;
   proDatasetLimit: number;
+  /** Open the "new blank sheet" dialog on arrival (the overview's quick-start link). */
+  openBlankFirst?: boolean;
 }) {
   const router = useRouter();
   const [datasets, setDatasets] = useState(initialDatasets);
   const fileInput = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
-  const [blankOpen, setBlankOpen] = useState(false);
+  const [blankOpen, setBlankOpen] = useState(openBlankFirst);
   // A multi-sheet import refreshes the page with new server data; take it in.
   const [seen, setSeen] = useState(initialDatasets);
   if (seen !== initialDatasets) {

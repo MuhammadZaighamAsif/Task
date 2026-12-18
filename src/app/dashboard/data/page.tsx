@@ -8,18 +8,18 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "My data" };
 
-export default async function DataPage() {
-  const viewer = await getViewer();
-  if (!viewer || viewer.isGuest) redirect("/login?next=/dashboard/data");
-
+export default async function DataPage({ searchParams }: PageProps<"/dashboard/data">) {
+  // The plan lookup and the list of spreadsheets do not depend on each other, so they run together.
   const supabase = await createClient();
-  const { datasets, failed } = await listDatasets(supabase);
+  const [viewer, { datasets, failed }, query] = await Promise.all([getViewer(), listDatasets(supabase), searchParams]);
+  if (!viewer || viewer.isGuest) redirect("/login?next=/dashboard/data");
 
   return (
     <DataHome
       initialDatasets={datasets}
       loadFailed={failed}
       plan={viewer.plan}
+      openBlankFirst={query.new === "blank"}
       datasetLimit={viewer.limits.datasets}
       proDatasetLimit={getPlanLimits("pro").datasets}
     />
