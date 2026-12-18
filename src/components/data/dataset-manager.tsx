@@ -13,7 +13,6 @@ import {
   Search,
   SearchX,
   Stethoscope,
-  Table2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -57,11 +56,12 @@ import {
   updateRow,
 } from "./api";
 import { datasetPath } from "@/lib/data/slug";
-import { ColumnDialog, type ColumnDialogState } from "./column-dialog";
+import { ColumnDialog, NEW_COLUMN, type ColumnDialogState } from "./column-dialog";
 import { DataTable } from "./data-table";
 import { EditableName } from "./editable-name";
 import { notifyDatasetChanged, onDatasetChanged, openCopilot } from "./events";
 import { FilterChips, FilterSheet } from "./filter-sheet";
+import { uniqueColumnKey } from "@/lib/data/blank";
 import { pluralize } from "./format";
 import { HealthSheet } from "./health-sheet";
 import { HistorySheet } from "./history-sheet";
@@ -218,7 +218,25 @@ export function DatasetManager({
     }
   }
 
+  /** Typing into the empty row at the bottom of the table adds a row with that one value. */
+  async function addRowFromGrid(column: Column, value: CellValue) {
+    const problem = await addRow({ [column.key]: value });
+    if (problem) toast.error(problem);
+  }
+
   async function saveColumn(column: Column, next: { label: string; type: ColumnType }): Promise<string | null> {
+    if (column.key === NEW_COLUMN.key) {
+      const added: Column = { key: uniqueColumnKey(next.label, dataset.columns.map((c) => c.key)), label: next.label, type: next.type };
+      try {
+        const updated = await updateDataset(id, { columns: [...dataset.columns, added] });
+        setDataset(updated);
+        toast.success(`Added the ${next.label} column`);
+        afterOwnWrite();
+        return null;
+      } catch (failure) {
+        return errorMessage(failure);
+      }
+    }
     const columns = dataset.columns.map((c) => (c.key === column.key ? { ...c, label: next.label, type: next.type } : c));
     try {
       const updated = await updateDataset(id, { columns });
@@ -438,18 +456,12 @@ export function DatasetManager({
       ) : null}
 
       {noRowsAtAll ? (
-        <EmptyState
-          icon={<Table2 aria-hidden="true" className="size-5" />}
-          title="This spreadsheet has no rows yet"
-          body="Add your first row, or ask the assistant to add some for you."
-          action={
-            <Button onClick={() => setAddOpen(true)} className="h-11 gap-1.5 sm:h-9">
-              <Plus aria-hidden="true" />
-              Add a row
-            </Button>
-          }
-        />
-      ) : noMatches ? (
+        <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
+          This sheet is empty. Click the first empty row below and start typing, or ask the assistant to add some rows for you.
+        </p>
+      ) : null}
+
+      {noMatches ? (
         <EmptyState
           icon={<SearchX aria-hidden="true" className="size-5" />}
           title="No rows match"
@@ -478,6 +490,9 @@ export function DatasetManager({
           onReachEnd={table.loadMore}
           onRenameColumn={(column) => setColumnDialog({ column, mode: "rename" })}
           onChangeColumnType={(column) => setColumnDialog({ column, mode: "type" })}
+          onAddColumn={() => setColumnDialog({ column: NEW_COLUMN, mode: "add" })}
+          canAddRow={!flagged && !table.filtered && !table.hasMore && !table.error}
+          onAddRow={(column, value) => void addRowFromGrid(column, value)}
         />
       )}
 

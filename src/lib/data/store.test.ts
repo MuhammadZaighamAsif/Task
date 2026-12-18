@@ -286,9 +286,30 @@ describe("store: dataset updates", () => {
     expect(await rowsOf(f.db, id)).toEqual([{ v: 1200 }, { v: "n/a" }]);
   });
 
-  it("refuses to add or remove columns", async () => {
+  it("adds a column at the end and keeps existing rows", async () => {
+    const f = fakeDb();
+    const cols: Column[] = [{ key: "v", label: "V", type: "text" }];
+    const id = await createDatasetFromRows(f.db, { ownerId: "owner", name: "T", sourceFilename: null, columns: cols, rows: [{ v: "a" }], summary: "x" });
+    const ds = await updateDataset(f.db, {
+      ownerId: "owner",
+      datasetId: id,
+      columns: [
+        { key: "v", label: "V", type: "text" },
+        { key: "notes", label: "Notes", type: "text" },
+      ],
+    });
+    expect(ds.columns.map((c) => c.key)).toEqual(["v", "notes"]);
+    expect(await rowsOf(f.db, id)).toEqual([{ v: "a" }]);
+  });
+
+  it("refuses to remove columns, repeat a key or use an odd key", async () => {
     const { db, datasetId } = await setup();
     await expect(updateDataset(db, { ownerId: "owner", datasetId, columns: [{ key: "zzz", label: "Z", type: "text" }] })).rejects.toBeInstanceOf(PlanError);
+    const current = (await getDataset(db, datasetId))!.columns;
+    await expect(updateDataset(db, { ownerId: "owner", datasetId, columns: [...current, { key: "bad key!", label: "Z", type: "text" }] })).rejects.toBeInstanceOf(PlanError);
+    await expect(
+      updateDataset(db, { ownerId: "owner", datasetId, columns: [...current, { key: "extra", label: "A", type: "text" }, { key: "extra", label: "B", type: "text" }] }),
+    ).rejects.toBeInstanceOf(PlanError);
   });
 });
 

@@ -235,7 +235,12 @@ export async function createDatasetFromRows(
   return datasetId;
 }
 
-/** Rename and/or relabel / retype columns. Keys cannot change; values are re-coerced when a type changes. */
+/** Most columns a spreadsheet can have. */
+const MAX_SHEET_COLUMNS = 100;
+/** Keys for new columns: letters, digits and underscores (what `slugifyKey` produces). */
+const NEW_COLUMN_KEY = /^[\p{L}\p{N}_]{1,40}$/u;
+
+/** Rename, relabel, retype or add columns. Existing keys cannot change or go; values are re-coerced when a type changes. */
 export async function updateDataset(
   supabase: Db,
   args: { ownerId: string; datasetId: string; name?: string; columns?: Column[] },
@@ -254,9 +259,16 @@ export async function updateDataset(
 
   if (args.columns !== undefined) {
     const next = args.columns;
-    const keys = new Set(dataset.columns.map((c) => c.key));
-    if (next.length !== keys.size || !next.every((c) => keys.has(c.key)) || new Set(next.map((c) => c.key)).size !== next.length) {
-      throw new PlanError("Columns can be renamed or retyped, but not added or removed here.");
+    const existing = new Set(dataset.columns.map((c) => c.key));
+    const nextKeys = new Set(next.map((c) => c.key));
+    // Every current column must stay (renaming and retyping are fine); new ones may be added at the end.
+    if (nextKeys.size !== next.length || !dataset.columns.every((c) => nextKeys.has(c.key))) {
+      throw new PlanError("Columns can be renamed, retyped or added, but not removed here.");
+    }
+    const added = next.filter((c) => !existing.has(c.key));
+    if (added.length > 0) {
+      if (next.length > MAX_SHEET_COLUMNS) throw new PlanError(`A spreadsheet can have up to ${MAX_SHEET_COLUMNS} columns.`);
+      if (added.some((c) => !NEW_COLUMN_KEY.test(c.key))) throw new PlanError("That column name can't be used. Try letters and numbers.");
     }
     for (const c of next) {
       if (c.label.trim().length < 1 || c.label.trim().length > 80) throw new PlanError("Column names should be between 1 and 80 characters.");

@@ -3,7 +3,7 @@
  * a file. Pure helpers shared by the dialog (presets, validation) and the API.
  */
 import { z } from "zod";
-import { buildColumnDefs } from "./detect";
+import { buildColumnDefs, slugifyKey } from "./detect";
 import { COLUMN_TYPES, type Column, type ColumnType } from "./types";
 
 export const MAX_BLANK_COLUMNS = 30;
@@ -88,3 +88,15 @@ export const DEFAULT_BLANK_COLUMNS: BlankColumnInput[] = [
   { label: "Name", type: "text" },
   { label: "Notes", type: "text" },
 ];
+
+/** A key for a column added later: snake_case from the label, never one that is already taken. */
+export function uniqueColumnKey(label: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  const base = slugifyKey(label) || `column_${used.size + 1}`;
+  let key = base;
+  for (let n = 2; used.has(key); n += 1) {
+    const suffix = `_${n}`;
+    key = `${base.slice(0, 40 - suffix.length)}${suffix}`;
+  }
+  return key;
+}

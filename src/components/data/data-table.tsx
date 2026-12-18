@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Loader2, MessageSquare, MoreHorizontal, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -37,9 +37,17 @@ type Props = {
   onReachEnd?: () => void;
   onRenameColumn: (column: Column) => void;
   onChangeColumnType: (column: Column) => void;
+  /** Opens the "add a column" dialog (the "+" header and the empty cells beside the data). */
+  onAddColumn: () => void;
+  /** Show an empty row after the last one; typing into it adds a row. Only when the whole sheet is loaded. */
+  canAddRow?: boolean;
+  onAddRow?: (column: Column, value: CellValue) => void;
 };
 
 type CellRef = { row: number; col: number };
+
+/** Stands in for a row id while the empty "new row" at the bottom is being typed into. */
+const NEW_ROW = "__new__";
 
 /** Width of the row-number column; the first data column sticks just to its right. */
 const SERIAL_WIDTH = "3rem";
@@ -65,6 +73,9 @@ export function DataTable({
   onReachEnd,
   onRenameColumn,
   onChangeColumnType,
+  onAddColumn,
+  canAddRow = false,
+  onAddRow,
 }: Props) {
   const tableRef = useRef<HTMLTableElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -72,7 +83,9 @@ export function DataTable({
   const [active, setActive] = useState<CellRef>({ row: 0, col: 0 });
   const [editing, setEditing] = useState<{ rowId: string; colKey: string } | null>(null);
   // The rows can shrink (filters, deletes); keep one cell reachable with Tab.
-  const activeRow = Math.min(active.row, Math.max(0, rows.length - 1));
+  const showNewRow = canAddRow && !initialLoading && onAddRow !== undefined;
+  const rowCount = rows.length + (showNewRow ? 1 : 0);
+  const activeRow = Math.min(active.row, Math.max(0, rowCount - 1));
   const activeCol = Math.min(active.col, Math.max(0, columns.length - 1));
 
   const focusCell = useCallback((row: number, col: number) => {
@@ -109,7 +122,7 @@ export function DataTable({
     if (editing || !(cell instanceof HTMLElement) || cell.tagName !== "TD" || cell.dataset.row === undefined) return;
     const row = Number(cell.dataset.row);
     const col = Number(cell.dataset.col);
-    const lastRow = rows.length - 1;
+    const lastRow = rowCount - 1;
     const lastCol = columns.length - 1;
     const move = (r: number, c: number) => {
       event.preventDefault();
@@ -134,7 +147,8 @@ export function DataTable({
         event.preventDefault();
         const target = rows[row];
         const column = columns[col];
-        if (target && column) setEditing({ rowId: target.id, colKey: column.key });
+        if (column && target) setEditing({ rowId: target.id, colKey: column.key });
+        else if (column && showNewRow && row === rows.length) setEditing({ rowId: NEW_ROW, colKey: column.key });
         return;
       }
     }
@@ -143,7 +157,7 @@ export function DataTable({
   return (
     <TooltipProvider delay={300}>
       <div ref={scrollRef} className="relative max-h-[70dvh] overflow-auto rounded-xl bg-card ring-1 ring-foreground/10" tabIndex={-1}>
-        <table ref={tableRef} role="grid" aria-rowcount={rows.length + 1} className="w-full border-separate border-spacing-0 text-sm">
+        <table ref={tableRef} role="grid" aria-rowcount={rowCount + 1} className="w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
               <th
@@ -166,6 +180,16 @@ export function DataTable({
                   onChangeType={() => onChangeColumnType(column)}
                 />
               ))}
+              <th scope="col" className="sticky top-0 z-10 min-w-40 border-b border-border bg-muted px-1 py-1">
+                <button
+                  type="button"
+                  onClick={onAddColumn}
+                  className="flex min-h-9 w-full items-center gap-1.5 rounded-md px-2 text-left text-xs font-medium text-muted-foreground outline-none hover:bg-background/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+                >
+                  <Plus aria-hidden="true" className="size-3.5" />
+                  Add column
+                </button>
+              </th>
               <th scope="col" style={actionsStyle} className="sticky top-0 z-10 border-b border-border bg-muted px-2">
                 <span className="sr-only">Row actions</span>
               </th>
@@ -185,6 +209,7 @@ export function DataTable({
                         <Skeleton className="h-4 w-full max-w-40" />
                       </td>
                     ))}
+                    <td className="border-b border-border" />
                     <td className="border-b border-border" />
                   </tr>
                 ))
@@ -242,6 +267,15 @@ export function DataTable({
                         );
                       })}
                       <td
+                        aria-hidden="true"
+                        onClick={onAddColumn}
+                        title="Add a column"
+                        className={cn(
+                          "cursor-pointer border-b border-border",
+                          highlighted ? "bg-primary/10" : "bg-card group-hover/row:bg-muted",
+                        )}
+                      />
+                      <td
                         className={cn(
                           "border-b border-border px-1 text-right",
                           highlighted ? "bg-primary/10" : "bg-card group-hover/row:bg-muted",
@@ -258,6 +292,60 @@ export function DataTable({
                     </tr>
                   );
                 })}
+            {showNewRow ? (
+              <tr aria-rowindex={rows.length + 2} className="group/row">
+                <th
+                  scope="row"
+                  style={serialStyle}
+                  className="sticky left-0 z-[1] border-b border-border bg-card px-2 text-center text-xs font-normal tabular-nums text-muted-foreground/50 group-hover/row:bg-muted"
+                >
+                  {rows.length + 1}
+                </th>
+                {columns.map((column, c) => {
+                  const r = rows.length;
+                  const isEditing = editing?.rowId === NEW_ROW && editing.colKey === column.key;
+                  return (
+                    <td
+                      key={column.key}
+                      style={c === 0 ? afterSerial : undefined}
+                      data-row={r}
+                      data-col={c}
+                      tabIndex={isEditing ? undefined : activeRow === r && activeCol === c ? 0 : -1}
+                      onFocus={() => setActive({ row: r, col: c })}
+                      onClick={() => {
+                        if (!isEditing) setEditing({ rowId: NEW_ROW, colKey: column.key });
+                      }}
+                      aria-label={isEditing ? undefined : `New row, ${column.label}. Press Enter to type and add a row.`}
+                      className={cn(
+                        "max-w-[22rem] cursor-text border-b border-border bg-card px-3 py-2.5 align-middle outline-none group-hover/row:bg-muted",
+                        "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        c === 0 && "sticky z-[1]",
+                        isNumericType(column.type) && "text-right tabular-nums",
+                      )}
+                    >
+                      {isEditing ? (
+                        <CellEditor
+                          column={column}
+                          initial={undefined}
+                          onCancel={() => stopEditing({ row: r, col: c })}
+                          onCommit={(next) => {
+                            if (next !== null && next !== "") onAddRow?.(column, next);
+                            stopEditing({ row: r, col: c });
+                          }}
+                        />
+                      ) : c === 0 ? (
+                        <span className="flex items-center gap-1.5 whitespace-nowrap text-muted-foreground/60">
+                          <Plus aria-hidden="true" className="size-3.5" />
+                          Type to add a row
+                        </span>
+                      ) : null}
+                    </td>
+                  );
+                })}
+                <td aria-hidden="true" onClick={onAddColumn} className="cursor-pointer border-b border-border bg-card group-hover/row:bg-muted" />
+                <td className="border-b border-border bg-card group-hover/row:bg-muted" />
+              </tr>
+            ) : null}
           </tbody>
         </table>
         {hasMore ? (

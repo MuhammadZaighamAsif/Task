@@ -17,7 +17,10 @@ import { COLUMN_TYPES, type Column, type ColumnType } from "@/lib/data/types";
 import { SelectField } from "./field";
 import { COLUMN_TYPE_LABELS } from "./format";
 
-export type ColumnDialogState = { column: Column; mode: "rename" | "type" } | null;
+export type ColumnDialogState = { column: Column; mode: "rename" | "type" | "add" } | null;
+
+/** The placeholder the "add column" dialog starts from (the real key is made when it is saved). */
+export const NEW_COLUMN: Column = { key: "", label: "", type: "text" };
 
 export function ColumnDialog({
   state,
@@ -32,7 +35,7 @@ export function ColumnDialog({
   return (
     <Dialog open={state !== null} onOpenChange={onOpenChange}>
       <DialogContent>
-        {state ? <ColumnForm key={`${state.column.key}-${state.mode}`} state={state} onClose={() => onOpenChange(false)} onSave={onSave} /> : null}
+        {state ? <ColumnForm key={`${state.column.key || "new"}-${state.mode}`} state={state} onClose={() => onOpenChange(false)} onSave={onSave} /> : null}
       </DialogContent>
     </Dialog>
   );
@@ -78,33 +81,44 @@ function ColumnForm({
   return (
     <form onSubmit={submit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>{mode === "rename" ? "Rename column" : "Change column type"}</DialogTitle>
+        <DialogTitle>{mode === "add" ? "Add a column" : mode === "rename" ? "Rename column" : "Change column type"}</DialogTitle>
         <DialogDescription>
-          {mode === "rename"
-            ? "This only changes the name shown here and in exports. Your data stays as it is."
-            : "The type decides how values are shown, sorted and filtered. Check a few rows afterwards."}
+          {mode === "add"
+            ? "The new column appears at the end, empty for every row. You can fill it in cell by cell."
+            : mode === "rename"
+              ? "This only changes the name shown here and in exports. Your data stays as it is."
+              : "The type decides how values are shown, sorted and filtered. Check a few rows afterwards."}
         </DialogDescription>
       </DialogHeader>
-      {mode === "rename" ? (
+      {mode === "rename" || mode === "add" ? (
         <div className="grid gap-1.5">
           <Label htmlFor="column-label">Column name</Label>
           <Input
             id="column-label"
             value={label}
-            maxLength={120}
+            maxLength={80}
             autoFocus
+            autoComplete="off"
+            placeholder={mode === "add" ? "For example: Notes" : undefined}
             onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => setLabel(event.target.value)}
             className="h-11 sm:h-9"
             aria-invalid={error ? true : undefined}
           />
         </div>
-      ) : (
+      ) : null}
+      {mode === "type" || mode === "add" ? (
         <div className="grid gap-1.5">
           <Label htmlFor="column-type">
-            Type for <span className="font-semibold">{column.label}</span>
+            {mode === "add" ? (
+              "Type"
+            ) : (
+              <>
+                Type for <span className="font-semibold">{column.label}</span>
+              </>
+            )}
           </Label>
-          <SelectField id="column-type" value={type} autoFocus onChange={(event) => setType(event.target.value as ColumnType)}>
+          <SelectField id="column-type" value={type} autoFocus={mode === "type"} onChange={(event) => setType(event.target.value as ColumnType)}>
             {COLUMN_TYPES.map((t) => (
               <option key={t} value={t}>
                 {COLUMN_TYPE_LABELS[t]}
@@ -112,7 +126,7 @@ function ColumnForm({
             ))}
           </SelectField>
         </div>
-      )}
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -124,7 +138,7 @@ function ColumnForm({
         </Button>
         <Button type="submit" disabled={saving} className="h-11 sm:h-9">
           {saving ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-          Save
+          {mode === "add" ? "Add column" : "Save"}
         </Button>
       </DialogFooter>
     </form>

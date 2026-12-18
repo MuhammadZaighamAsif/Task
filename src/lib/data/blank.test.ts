@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BLANK_PRESETS, blankSheetSchema, buildBlankColumns } from "./blank";
+import { BLANK_PRESETS, blankSheetSchema, buildBlankColumns, uniqueColumnKey } from "./blank";
 
 describe("buildBlankColumns", () => {
   it("makes unique keys and drops empty labels", () => {
@@ -30,5 +30,14 @@ describe("blankSheetSchema", () => {
     expect(blankSheetSchema.safeParse({ name: " ", columns: [{ label: "A", type: "text" }] }).success).toBe(false);
     expect(blankSheetSchema.safeParse({ name: "X", columns: [] }).success).toBe(false);
     expect(blankSheetSchema.safeParse({ name: "X", columns: [{ label: "A", type: "money" }] }).success).toBe(false);
+  });
+});
+
+describe("uniqueColumnKey", () => {
+  it("slugs the label and avoids taken keys", () => {
+    expect(uniqueColumnKey("Due Date", [])).toBe("due_date");
+    expect(uniqueColumnKey("Due Date", ["due_date"])).toBe("due_date_2");
+    expect(uniqueColumnKey("Due Date", ["due_date", "due_date_2"])).toBe("due_date_3");
+    expect(uniqueColumnKey("???", ["a", "b"])).toBe("column_3");
   });
 });
