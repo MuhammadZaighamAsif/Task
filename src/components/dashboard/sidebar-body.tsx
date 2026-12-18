@@ -4,6 +4,7 @@ import { siteConfig } from "@/config/site";
 import type { Plan } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import type { AppNavItem } from "./nav";
+import { NewSpreadsheetMenu } from "./new-spreadsheet-menu";
 import { SidebarCollapseToggle } from "./sidebar-collapse-toggle";
 import { SidebarLink } from "./sidebar-link";
 import type { RecentDataset } from "./sidebar-model";
@@ -52,6 +53,13 @@ export function SidebarBody({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-3 py-4">
+        <NewSpreadsheetMenu
+          collapsible={collapsible}
+          className={cn(
+            "h-11 w-full justify-center lg:h-9",
+            collapsible && "lg:in-data-[sidebar=collapsed]:px-0",
+          )}
+        />
         <SidebarNav items={items} collapsible={collapsible} />
         <SidebarRecent datasets={recent} collapsible={collapsible} />
       </div>

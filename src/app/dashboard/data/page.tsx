@@ -19,7 +19,7 @@ export default async function DataPage({ searchParams }: PageProps<"/dashboard/d
       initialDatasets={datasets}
       loadFailed={failed}
       plan={viewer.plan}
-      openBlankFirst={query.new === "blank"}
+      openFirst={query.new === "blank" || query.new === "link" ? query.new : undefined}
       datasetLimit={viewer.limits.datasets}
       proDatasetLimit={getPlanLimits("pro").datasets}
     />

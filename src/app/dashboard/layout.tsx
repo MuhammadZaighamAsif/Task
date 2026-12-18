@@ -1,24 +1,21 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { UserMenu } from "@/components/layout/user-menu";
 import { Copilot } from "@/components/copilot/copilot";
 import { BottomTabBar } from "@/components/dashboard/bottom-tab-bar";
 import { CommandPalette } from "@/components/dashboard/command-palette";
 import { HelpButton } from "@/components/dashboard/help-button";
+import { NewSpreadsheetMenu } from "@/components/dashboard/new-spreadsheet-menu";
 import { MobileNav } from "@/components/dashboard/mobile-nav";
 import { SectionTitle } from "@/components/dashboard/section-title";
 import { SidebarBody } from "@/components/dashboard/sidebar-body";
 import { RECENT_LIMIT } from "@/components/dashboard/sidebar-model";
 import { SIDEBAR_INIT_SCRIPT } from "@/components/dashboard/sidebar-styles";
 import { listDatasets } from "@/components/data/server";
-import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import { getProfile, getUsageToday, getViewer } from "@/lib/entitlements";
 import { createClient } from "@/lib/supabase/server";
-import { cn } from "@/lib/utils";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const viewer = await getViewer();
@@ -64,14 +61,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           {/* Touch screens get 44px targets; from `lg` up the compact desktop sizes apply. */}
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <CommandPalette plan={profile.plan} datasets={recent} />
-            <Link
-              href={siteConfig.primaryAction.href}
-              className={cn(buttonVariants(), "max-lg:h-11 max-lg:px-3.5 lg:px-3")}
-            >
-              <Plus aria-hidden="true" />
-              <span className="sm:hidden">New</span>
-              <span className="hidden sm:inline">New spreadsheet</span>
-            </Link>
+            {/* From `lg` up the sidebar has this button, so the top bar stays quiet. */}
+            <NewSpreadsheetMenu compactLabel className="h-11 px-3.5 lg:hidden" />
             <div className="hidden items-center gap-1.5 sm:flex">
               <HelpButton />
               <ThemeToggle />

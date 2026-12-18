@@ -72,7 +72,7 @@ export default async function BillingPage() {
     <div className="flex flex-col gap-8">
       <UpgradedToast />
       <CheckoutNotice />
-      <PageHeader title="Billing" description="Manage your plan, payment method and invoices." />
+      <PageHeader icon={CreditCard} title="Billing" description="Manage your plan, payment method and invoices." />
 
       {/* Current plan */}
       <Card>

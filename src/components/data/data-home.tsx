@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Link2, Plus, Upload } from "lucide-react";
+import { AlertCircle, Link2, Plus, Table2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NEW_SPREADSHEET_EVENT, type NewSpreadsheetKind } from "@/components/dashboard/new-spreadsheet-menu";
 import { PageHeader } from "@/components/dashboard/page-header";
 import type { Plan } from "@/lib/plans";
 import type { DatasetSummary } from "@/lib/data/types";
@@ -22,21 +23,21 @@ export function DataHome({
   plan,
   datasetLimit,
   proDatasetLimit,
-  openBlankFirst = false,
+  openFirst,
 }: {
   initialDatasets: DatasetSummary[];
   loadFailed: boolean;
   plan: Plan;
   datasetLimit: number;
   proDatasetLimit: number;
-  /** Open the "new blank sheet" dialog on arrival (the overview's quick-start link). */
-  openBlankFirst?: boolean;
+  /** Open this dialog on arrival (links from the overview and the "New spreadsheet" menu). */
+  openFirst?: "blank" | "link";
 }) {
   const router = useRouter();
   const [datasets, setDatasets] = useState(initialDatasets);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [blankOpen, setBlankOpen] = useState(openBlankFirst);
+  const [linkOpen, setLinkOpen] = useState(openFirst === "link");
+  const [blankOpen, setBlankOpen] = useState(openFirst === "blank");
   // A multi-sheet import refreshes the page with new server data; take it in.
   const [seen, setSeen] = useState(initialDatasets);
   if (seen !== initialDatasets) {
@@ -54,9 +55,27 @@ export function DataHome({
     fileInput.current?.click();
   }
 
+  // The dialog is open already; drop `?new=…` so a refresh does not open it again.
+  useEffect(() => {
+    if (openFirst) window.history.replaceState(window.history.state, "", "/dashboard/data");
+  }, [openFirst]);
+
+  // The "New spreadsheet" menu in the sidebar/top bar acts in place while this page is open.
+  useEffect(() => {
+    function onNew(event: Event) {
+      const kind = (event as CustomEvent<NewSpreadsheetKind>).detail;
+      if (kind === "blank") setBlankOpen(true);
+      else if (kind === "link") setLinkOpen(true);
+      else fileInput.current?.click();
+    }
+    window.addEventListener(NEW_SPREADSHEET_EVENT, onNew);
+    return () => window.removeEventListener(NEW_SPREADSHEET_EVENT, onNew);
+  }, []);
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
+        icon={Table2}
         title="My data"
         description="Your spreadsheets, as clean tables you can search, edit and ask questions about."
         actions={

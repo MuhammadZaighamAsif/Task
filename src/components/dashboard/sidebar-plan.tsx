@@ -54,7 +54,7 @@ export function SidebarPlan({ plan, usage, collapsible = false }: { plan: Plan; 
     <>
       <div
         className={cn(
-          "rounded-lg border border-sidebar-border bg-card p-3 shadow-xs",
+          "rounded-lg border border-sidebar-border bg-card p-2.5 shadow-xs",
           collapsible && "lg:in-data-[sidebar=collapsed]:hidden",
         )}
       >
@@ -80,12 +80,12 @@ export function SidebarPlan({ plan, usage, collapsible = false }: { plan: Plan; 
           {meter.level === "full" ? "Daily limit reached" : `${shownUsed} of ${live.max} used · ${meter.remaining} left`}
         </p>
         {isPro ? (
-          <Link href="/dashboard/billing" className={cn(buttonVariants({ variant: "outline" }), "mt-3 h-11 w-full lg:h-8")}>
+          <Link href="/dashboard/billing" className={cn(buttonVariants({ variant: "outline" }), "mt-2.5 h-11 w-full lg:h-7")}>
             <CreditCard aria-hidden="true" />
             Manage billing
           </Link>
         ) : (
-          <Link href="/pricing" className={cn(buttonVariants(), "mt-3 h-11 w-full lg:h-8")}>
+          <Link href="/pricing" className={cn(buttonVariants(), "mt-2.5 h-11 w-full lg:h-7")}>
             <Sparkles aria-hidden="true" />
             Upgrade to Pro
           </Link>
