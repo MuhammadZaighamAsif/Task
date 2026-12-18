@@ -1,0 +1,237 @@
+/**
+ * Shared data contract for datasets (uploaded spreadsheets), their rows, the
+ * query/action plans the AI and the UI produce, and the change log.
+ * Single source of truth for the data engine, the manage UI and the copilot.
+ */
+
+// ---------------------------------------------------------------------------
+// Columns and rows
+// ---------------------------------------------------------------------------
+
+export const COLUMN_TYPES = ["text", "number", "currency", "date", "boolean", "email", "phone", "url"] as const;
+export type ColumnType = (typeof COLUMN_TYPES)[number];
+
+export type Column = {
+  /** Stable machine key (snake_case, unique in the dataset). Rows are keyed by it. */
+  key: string;
+  /** Human label shown in the UI (usually the original header). */
+  label: string;
+  type: ColumnType;
+  /**
+   * ISO 4217 code ("PKR", "USD") for `currency` columns, detected from the
+   * header or the symbols in the cells. Absent when unknown: values are then
+   * shown as plain amounts rather than guessing a symbol.
+   */
+  currency?: string;
+};
+
+/** Cell values are JSON primitives. Dates are ISO `YYYY-MM-DD` strings; currency/number are numbers. */
+export type CellValue = string | number | boolean | null;
+export type RowData = Record<string, CellValue>;
+
+export type DataRow = {
+  id: string;
+  /** Display order (original sheet order for imports). */
+  position: number;
+  data: RowData;
+  updatedAt: string;
+};
+
+export type DatasetSummary = {
+  id: string;
+  /** Readable URL name, unique per owner: /dashboard/data/<slug>. */
+  slug: string;
+  name: string;
+  sourceFilename: string | null;
+  columns: Column[];
+  rowCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+// ---------------------------------------------------------------------------
+// Queries (read-only), produced by the UI filters or by the AI
+// ---------------------------------------------------------------------------
+
+export const FILTER_OPS = [
+  "eq",
+  "neq",
+  "contains",
+  "not_contains",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "is_empty",
+  "not_empty",
+  "in",
+] as const;
+export type FilterOp = (typeof FILTER_OPS)[number];
+
+export type Filter = {
+  column: string;
+  op: FilterOp;
+  /** Omitted for is_empty / not_empty; an array for `in`. Dates compare as ISO strings. */
+  value?: CellValue | CellValue[];
+};
+
+export type Where = { filters: Filter[]; match: "all" | "any" };
+
+export type AggregateFn = "count" | "sum" | "avg" | "min" | "max";
+
+export type QueryPlan = Where & {
+  sort?: { column: string; direction: "asc" | "desc" };
+  limit?: number;
+  /** `bucket` groups a date `groupBy` column by month or year instead of by exact date. */
+  aggregate?: { fn: AggregateFn; column?: string; groupBy?: string; bucket?: DateBucket };
+};
+
+export type DateBucket = "month" | "year";
+
+export const COMPARE_MODES = ["missing_in_other", "in_both", "only_in_other"] as const;
+export type CompareMode = (typeof COMPARE_MODES)[number];
+
+/**
+ * Match one column of this sheet against one column of another sheet of the
+ * same owner. `where` narrows the rows of THIS sheet first (optional).
+ */
+export type ComparePlan = {
+  kind: "compare";
+  mode: CompareMode;
+  column: string;
+  other: { datasetId: string; column: string };
+  where?: Where;
+};
+
+/** What a chart or table needs to know about the column behind a result. */
+export type ResultColumn = { label: string; type: ColumnType; currency?: string };
+
+/** Result of running a QueryPlan. Numbers are computed by code, never by the model. */
+export type QueryResult =
+  | {
+      kind: "rows";
+      total: number;
+      rows: DataRow[];
+      columns: Column[];
+      /** How the rows were ordered (absent in results saved before charts existed). */
+      sort?: { column: string; direction: "asc" | "desc" };
+    }
+  | { kind: "value"; label: string; value: number | null }
+  | {
+      kind: "groups";
+      label: string;
+      groups: { key: CellValue; value: number }[];
+      /** The grouped column and the measured column, so a chart can format them (optional for old results). */
+      groupColumn?: ResultColumn & { bucket?: DateBucket };
+      valueColumn?: ResultColumn;
+      /** Only count and sum can be added together into an "Other" bar. */
+      fn?: AggregateFn;
+    }
+  | {
+      kind: "compare";
+      mode: CompareMode;
+      /** Plain sentence with the computed numbers, e.g. "12 of 88 rows in Customers have no match in Invoices". */
+      label: string;
+      /** Rows (or, for only_in_other, distinct values) that matched the mode. */
+      total: number;
+      /** Rows of this sheet that had a value to compare (after the optional filters). */
+      considered: number;
+      emptyKeys: number;
+      rows: DataRow[];
+      columns: Column[];
+      /** For only_in_other: a sample of the distinct values found only in the other sheet. */
+      values: string[];
+    };
+
+// ---------------------------------------------------------------------------
+// Actions (writes), always previewed and confirmed before they are applied
+// ---------------------------------------------------------------------------
+
+export type ActionPlan =
+  | { kind: "update"; where: Where; set: RowData }
+  | { kind: "insert"; rows: RowData[] }
+  | { kind: "delete"; where: Where };
+
+export type RowChange = {
+  rowId: string | null; // null for rows that will be inserted
+  before: RowData | null; // null for inserts
+  after: RowData | null; // null for deletes
+};
+
+export type ActionPreview = {
+  plan: ActionPlan;
+  /** Plain-language description, e.g. "Mark 12 customers as Overdue". */
+  summary: string;
+  affected: number;
+  /** First N changes for display (N = PREVIEW_LIMIT). */
+  changes: RowChange[];
+  truncated: boolean;
+};
+
+export const PREVIEW_LIMIT = 50;
+
+// ---------------------------------------------------------------------------
+// Change log (audit trail + undo)
+// ---------------------------------------------------------------------------
+
+export type ChangeActor = "user" | "assistant" | "system";
+export type ChangeKind = "import" | "insert" | "update" | "delete" | "undo";
+
+export type ChangeRecord = {
+  id: string;
+  actor: ChangeActor;
+  kind: ChangeKind;
+  summary: string;
+  affected: number;
+  createdAt: string;
+  undoneAt: string | null;
+};
+
+// ---------------------------------------------------------------------------
+// Data health check
+// ---------------------------------------------------------------------------
+
+export type HealthIssueKind = "duplicate" | "missing" | "format" | "outlier" | "whitespace";
+
+export type HealthIssue = {
+  id: string;
+  kind: HealthIssueKind;
+  severity: "high" | "medium" | "low";
+  column: string | null;
+  rowIds: string[];
+  /** Plain-language explanation for non-technical users. */
+  message: string;
+  /** Optional one-click fix; applying it goes through preview + confirm like any action. */
+  fix: ActionPlan | null;
+  fixLabel: string | null;
+};
+
+export type HealthReport = {
+  datasetId: string;
+  checkedAt: string;
+  rowCount: number;
+  score: number; // 0–100, higher is healthier
+  issues: HealthIssue[];
+};
+
+/** Rows per page in the table (shared so the server can pre-load exactly the first page). */
+export const TABLE_PAGE_SIZE = 50;
+
+// ---------------------------------------------------------------------------
+// Cross-component browser events (copilot ⇄ manage screen)
+// ---------------------------------------------------------------------------
+
+/** Dispatched on window after any write (UI edit, AI action, undo) so open views refetch. */
+export const DATASET_CHANGED_EVENT = "dataset:changed";
+export type DatasetChangedDetail = {
+  datasetId: string;
+  /**
+   * "cells": only values inside rows changed, and the sender already updated its own table.
+   * Listeners can skip refetching rows and the dataset summary. Omitted means "refetch everything".
+   */
+  scope?: "cells";
+};
+
+/** Dispatched on window to open the floating copilot, optionally with a prefilled prompt. */
+export const COPILOT_OPEN_EVENT = "copilot:open";
+export type CopilotOpenDetail = { prompt?: string };

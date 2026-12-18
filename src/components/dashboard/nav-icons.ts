@@ -1,0 +1,56 @@
+import {
+  BarChart3,
+  CircleHelp,
+  CreditCard,
+  Circle,
+  FileText,
+  Home,
+  LayoutDashboard,
+  LifeBuoy,
+  LogOut,
+  MessageSquare,
+  Monitor,
+  Moon,
+  Rocket,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Stethoscope,
+  Sun,
+  Table2,
+  Tag,
+  Undo2,
+  Upload,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+
+export const NAV_ICONS: Record<string, LucideIcon> = {
+  BarChart3,
+  CircleHelp,
+  CreditCard,
+  FileText,
+  Home,
+  LayoutDashboard,
+  LifeBuoy,
+  LogOut,
+  MessageSquare,
+  Monitor,
+  Moon,
+  Rocket,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Stethoscope,
+  Sun,
+  Table2,
+  Tag,
+  Undo2,
+  Upload,
+  Users,
+};
+
+/** Resolve a lucide icon by the name stored in `siteConfig`, with a safe fallback. */
+export function getNavIcon(name: string): LucideIcon {
+  return Object.hasOwn(NAV_ICONS, name) ? NAV_ICONS[name] : Circle;
+}

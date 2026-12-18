@@ -1,0 +1,141 @@
+/**
+ * Product configuration. This is the single place to rename the product and
+ * change its marketing copy: every page reads from here.
+ */
+export const siteConfig = {
+  name: "SheetPilot",
+  tagline: "Ask your spreadsheet. Get exact answers and changes you can undo.",
+  description:
+    "Upload the Excel or CSV file your business runs on. Ask questions in plain English, get numbers calculated from your data, and approve every change before it happens.",
+  /** Who we are building for first (used in marketing copy). */
+  audience: "small businesses that run on spreadsheets",
+  /** Shown in the footer and legal pages. */
+  company: "SheetPilot",
+  supportEmail: "support@example.com",
+
+  /** Public marketing navigation. */
+  nav: [
+    { label: "Features", href: "/#features" },
+    { label: "How it works", href: "/#how-it-works" },
+    { label: "Pricing", href: "/pricing" },
+    { label: "Free health check", href: "/health-check" },
+    { label: "Help", href: "/help" },
+  ],
+
+  /** Signed-in app navigation (dashboard sidebar and mobile tab bar), in sidebar sections (`group`). Icons are lucide-react names. */
+  appNav: [
+    { label: "Overview", href: "/dashboard", icon: "LayoutDashboard", group: "Workspace" },
+    { label: "My data", href: "/dashboard/data", icon: "Table2", group: "Workspace" },
+    { label: "Billing", href: "/dashboard/billing", icon: "CreditCard", group: "Account" },
+    { label: "Settings", href: "/dashboard/settings", icon: "Settings", group: "Account" },
+  ],
+
+  /**
+   * The product's main action: where a new user should go first. The dashboard
+   * checklist, empty states and command palette link here.
+   */
+  primaryAction: {
+    label: "Upload a spreadsheet",
+    href: "/dashboard/data",
+    description: "Drop in an Excel or CSV file, or try a sample, and manage it in seconds.",
+  },
+
+  /** Landing page feature grid (bento). `id` picks the tile layout and its mini visual. Icons are lucide-react names. */
+  features: [
+    { id: "ask", icon: "MessageSquare", title: "Ask in plain English", description: "\"Who owes me more than $500?\" You get one exact number, labelled with what was added up, not a paragraph of guesses." },
+    { id: "health", icon: "Stethoscope", title: "Free data health check", description: "Finds duplicates, empty cells and likely typos in any sheet. Try it without an account, then fix what it finds in one click." },
+    { id: "upload", icon: "Upload", title: "Upload Excel or CSV", description: "Drop in a file. Columns and types, such as dates and currency, are detected for you." },
+    { id: "table", icon: "Table2", title: "A clean table to work in", description: "Search, sort, filter and edit rows without formulas that break." },
+    { id: "export", icon: "Download", title: "Your data stays yours", description: "Export to Excel or CSV whenever you like. There is no lock-in." },
+    { id: "history", icon: "History", title: "Every change is logged", description: "See what changed and when, and reverse it with one click." },
+  ],
+
+  faq: [
+    { q: "What files can I upload?", a: "Excel (.xlsx) and CSV files. The first row should contain your column names. The free plan holds one sheet of up to 500 rows; Pro holds up to 100 sheets of 20,000 rows." },
+    { q: "Will the assistant change my data without asking?", a: "No. For any change it shows exactly which rows will change and how, and nothing is saved until you click Confirm. Afterwards you can undo it from the change history." },
+    { q: "Can the AI get a number wrong?", a: "The AI does not do the arithmetic. It turns your question into a plan, and our code calculates the result from your rows, so counts and totals match your sheet. It can still misread an unclear question, which is why every answer says what was counted or added up and which columns were used." },
+    { q: "What does the AI see of my data?", a: "Your column names and a small sample of rows, so it understands the formats. It never receives your whole sheet. Processing is done by Google's Gemini models." },
+    { q: "Is my data private?", a: "Your sheets are protected by row-level security in the database, so only your account can read them. Payments are handled by Stripe, and we never see your card number." },
+    { q: "How your data is handled", a: "Your sheets and saved assistant conversations stay in your account, and deleting a sheet or your account removes them. The assistant is sent column names, row counts, up to 15 sample rows and your question, processed by Google Gemini; Google's free tier may use content to improve its products. The free health check on /health-check reads your file in memory and discards it. See the privacy policy for details." },
+    { q: "Can I get my data back out?", a: "Yes. Export to Excel or CSV at any time." },
+    { q: "What is the health check, and does it cost anything?", a: "It scans a sheet for duplicate rows, missing values and likely typos. The standalone checker needs no sign-up. Signed-in accounts also get health checks inside the app: 3 a day on Free, 50 on Pro." },
+    { q: "Can I cancel Pro?", a: "Any time, from the Billing page. You keep Pro until the end of the period you paid for, then your account moves back to Free." },
+  ],
+
+  /** Plan comparison, used by the pricing page and the upgrade prompt. */
+  plans: {
+    free: {
+      name: "Free",
+      description: "For trying it with one spreadsheet.",
+      features: ["1 spreadsheet, up to 500 rows", "15 AI messages per day", "3 data health checks per day", "Export to Excel or CSV"],
+    },
+    pro: {
+      name: "Pro",
+      description: "For businesses that run on their data every day.",
+      features: [
+        "Up to 100 spreadsheets, 20,000 rows each",
+        "500 AI messages per day",
+        "50 data health checks per day",
+        "Full change history with undo",
+        "Fix all health-check issues in one step",
+        "Weekly data health report by email",
+        "7-day free trial, no card needed (first time only)",
+        "Priority email support",
+      ],
+    },
+  },
+
+  /** Help center: public page with searchable answers and a contact option. */
+  help: {
+    href: "/help",
+    topics: [
+      {
+        id: "getting-started",
+        title: "Getting started",
+        articles: [
+          { q: "How do I create an account?", a: "Click \"Get started\" at the top of any page, enter your email and a password of at least 8 characters, and you're in. No credit card needed." },
+          { q: "How do I upload my spreadsheet?", a: "Open My data and drop an Excel (.xlsx) or CSV file onto the upload area, or click \"Try a sample\" to explore first. Make sure the first row has your column names." },
+          { q: "How do I switch between light and dark mode?", a: "Use the sun/moon button in the top bar. Choose Light, Dark or System to follow your device." },
+        ],
+      },
+      {
+        id: "assistant",
+        title: "The AI assistant",
+        articles: [
+          { q: "How do I open the assistant?", a: "Click the round assistant button in the bottom-right corner of any dashboard page. On a spreadsheet, it knows about that data." },
+          { q: "What can I ask?", a: "Questions like \"How many orders are unpaid?\" or \"Show customers from Lahore\", and requests like \"Mark these as paid\" or \"Delete rows with no email\"." },
+          { q: "Will it change my data without asking?", a: "No. For any change it shows exactly which rows will change and how. Nothing happens until you click Confirm, and you can undo it afterwards." },
+        ],
+      },
+      {
+        id: "usage",
+        title: "Usage and limits",
+        articles: [
+          { q: "What are daily limits?", a: "Each plan includes a daily allowance of AI messages, health checks and file imports. Your dashboard shows how much you've used today." },
+          { q: "When do limits reset?", a: "Every day at midnight UTC." },
+          { q: "What happens when I reach my limit?", a: "You'll see a message explaining your options. You can wait until the reset or upgrade to Pro for higher limits." },
+        ],
+      },
+      {
+        id: "billing",
+        title: "Plans and billing",
+        articles: [
+          { q: "How do I upgrade to Pro?", a: "Go to Pricing or Billing, choose monthly or yearly, and pay securely with Stripe. Pro starts immediately." },
+          { q: "How do I cancel?", a: "Open Billing in your dashboard and click \"Manage billing\". You keep Pro until the end of the period you paid for." },
+          { q: "Where are my invoices?", a: "All invoices are listed on the Billing page, with links to view or download each one." },
+        ],
+      },
+      {
+        id: "account",
+        title: "Account and security",
+        articles: [
+          { q: "I forgot my password.", a: "On the sign-in page, click \"Forgot password?\" and we'll email you a reset link. Open it in the same browser." },
+          { q: "How do I change my name or password?", a: "Open Settings from the dashboard sidebar or your account menu." },
+          { q: "How do I delete my account?", a: "Open Settings and scroll to the Danger zone. If you're on Pro, cancel your subscription in Billing first." },
+        ],
+      },
+    ],
+  },
+} as const;
+
+export type SiteConfig = typeof siteConfig;

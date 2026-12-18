@@ -1,0 +1,208 @@
+import type {
+  ActionPlan,
+  ActionPreview,
+  ChangeRecord,
+  Column,
+  DataRow,
+  DatasetSummary,
+  HealthReport,
+  RowData,
+  Where,
+} from "@/lib/data/types";
+import type { SheetSummary } from "@/lib/data/parse";
+import { LIMIT_REACHED, type LimitReachedBody } from "@/lib/plans";
+
+/** An error from the data API with a message that is safe to show as-is. */
+export class ApiError extends Error {
+  readonly status: number;
+  /** Set when the server answered 402: which paywall to show. */
+  readonly limit: LimitReachedBody["limit"] | null;
+
+  constructor(message: string, status: number, limit: LimitReachedBody["limit"] | null = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.limit = limit;
+  }
+}
+
+const GENERIC = "Something went wrong. Please try again.";
+
+function messageFor(status: number, body: unknown): string {
+  if (body && typeof body === "object") {
+    const record = body as Record<string, unknown>;
+    if (typeof record.message === "string" && record.message) return record.message;
+    if (typeof record.error === "string" && record.error && record.error.includes(" ")) return record.error;
+  }
+  if (status === 401) return "Your session has ended. Please sign in again.";
+  if (status === 404) return "We couldn't find that. It may have been deleted.";
+  if (status === 413) return "That file is too large. The limit is 5 MB.";
+  if (status === 429) return "You're going a little fast. Please wait a moment and try again.";
+  return GENERIC;
+}
+
+async function parse(res: Response): Promise<unknown> {
+  try {
+    return (await res.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError("We couldn't reach the server. Check your connection and try again.", 0);
+  }
+  const body = await parse(res);
+  if (!res.ok) {
+    if (res.status === 402 && body && typeof body === "object" && (body as { error?: unknown }).error === LIMIT_REACHED) {
+      const limit = (body as LimitReachedBody).limit;
+      throw new ApiError("You've reached your plan limit.", 402, limit);
+    }
+    throw new ApiError(messageFor(res.status, body), res.status);
+  }
+  return body as T;
+}
+
+function jsonInit(method: string, body: unknown): RequestInit {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+/** A message to show for any thrown value. */
+export function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : GENERIC;
+}
+
+const base = (id: string) => `/api/datasets/${encodeURIComponent(id)}`;
+
+/** What an import created: `id` is the first dataset; a skipped sheet carries a friendly reason. */
+export type ImportResult = {
+  id: string;
+  datasets: { id: string; name: string; sheet: string; rows: number }[];
+  skipped: { sheet: string; message: string }[];
+};
+
+export type InspectResult = {
+  sheets: SheetSummary[];
+  /** Spreadsheets the plan still has room for. */
+  capacity: { remaining: number; limit: number };
+  rowLimit: number;
+};
+
+/** Upload a file as a new dataset; for a workbook, `sheets` names the sheets to import (default: the first). */
+export async function uploadDataset(file: File, sheets?: string[]): Promise<ImportResult> {
+  const form = new FormData();
+  form.set("file", file);
+  for (const name of sheets ?? []) form.append("sheet", name);
+  return request<ImportResult>("/api/datasets", { method: "POST", body: form });
+}
+
+/** List a file's sheets (name, rows, first rows) without importing or using any quota. */
+export async function inspectUpload(file: File): Promise<InspectResult> {
+  const form = new FormData();
+  form.set("file", file);
+  return request<InspectResult>("/api/datasets/inspect", { method: "POST", body: form });
+}
+
+/** Import a Google Sheet shared as "Anyone with the link can view". */
+export function importGoogleSheet(url: string): Promise<ImportResult> {
+  return request<ImportResult>("/api/datasets/import-url", jsonInit("POST", { url }));
+}
+
+export function createSampleDataset(sampleId: string): Promise<{ id: string }> {
+  return request<{ id: string }>("/api/datasets/sample", jsonInit("POST", { sampleId }));
+}
+
+const summaryInFlight = new Map<string, Promise<DatasetSummary>>();
+
+/**
+ * The dataset's name, columns and row count. Callers that ask at the same moment
+ * (the table and the assistant both refresh after a change) share one request.
+ */
+export function getDatasetSummary(id: string): Promise<DatasetSummary> {
+  const pending = summaryInFlight.get(id);
+  if (pending) return pending;
+  const promise = request<{ dataset: DatasetSummary }>(base(id), { cache: "no-store" })
+    .then((body) => body.dataset)
+    .finally(() => summaryInFlight.delete(id));
+  summaryInFlight.set(id, promise);
+  return promise;
+}
+
+export async function updateDataset(
+  id: string,
+  patch: { name?: string; columns?: Column[] },
+): Promise<DatasetSummary> {
+  return (await request<{ dataset: DatasetSummary }>(base(id), jsonInit("PATCH", patch))).dataset;
+}
+
+export function deleteDataset(id: string): Promise<{ ok: true }> {
+  return request<{ ok: true }>(base(id), { method: "DELETE" });
+}
+
+export type RowsQuery = {
+  search: string;
+  sort: { key: string; dir: "asc" | "desc" } | null;
+  page: number;
+  pageSize: number;
+  where: Where | null;
+};
+
+export type RowsPage = { rows: DataRow[]; total: number; page: number; pageSize: number };
+
+export function rowsUrl(id: string, query: RowsQuery): string {
+  const params = new URLSearchParams();
+  if (query.search.trim()) params.set("search", query.search.trim());
+  if (query.sort) {
+    params.set("sort", query.sort.key);
+    params.set("dir", query.sort.dir);
+  }
+  params.set("page", String(query.page));
+  params.set("pageSize", String(query.pageSize));
+  if (query.where) params.set("where", JSON.stringify(query.where));
+  return `${base(id)}/rows?${params.toString()}`;
+}
+
+export function fetchRows(id: string, query: RowsQuery, signal?: AbortSignal): Promise<RowsPage> {
+  return request<RowsPage>(rowsUrl(id, query), { signal, cache: "no-store" });
+}
+
+export function insertRow(id: string, data: RowData): Promise<{ row: DataRow; changeId: string }> {
+  return request(`${base(id)}/rows`, jsonInit("POST", { data }));
+}
+
+export function updateRow(id: string, rowId: string, data: RowData): Promise<{ row: DataRow; changeId: string }> {
+  return request(`${base(id)}/rows/${encodeURIComponent(rowId)}`, jsonInit("PATCH", { data }));
+}
+
+export function removeRow(id: string, rowId: string): Promise<{ ok: true; changeId: string }> {
+  return request(`${base(id)}/rows/${encodeURIComponent(rowId)}`, { method: "DELETE" });
+}
+
+export async function previewAction(id: string, plan: ActionPlan): Promise<ActionPreview> {
+  return (await request<{ preview: ActionPreview }>(`${base(id)}/actions/preview`, jsonInit("POST", { plan }))).preview;
+}
+
+export function applyAction(id: string, plan: ActionPlan): Promise<{ changeId: string; affected: number }> {
+  return request(`${base(id)}/actions/apply`, jsonInit("POST", { plan, actor: "user" }));
+}
+
+export async function fetchChanges(id: string, signal?: AbortSignal): Promise<ChangeRecord[]> {
+  return (await request<{ changes: ChangeRecord[] }>(`${base(id)}/changes`, { signal, cache: "no-store" })).changes;
+}
+
+export function undoChange(id: string, changeId: string): Promise<{ changeId: string; affected: number }> {
+  return request(`${base(id)}/changes/${encodeURIComponent(changeId)}/undo`, { method: "POST" });
+}
+
+export async function runHealthCheck(id: string): Promise<HealthReport> {
+  return (await request<{ report: HealthReport }>(`${base(id)}/health`, { method: "POST" })).report;
+}
+
+export function exportUrl(id: string, format: "xlsx" | "csv"): string {
+  return `${base(id)}/export?format=${format}`;
+}

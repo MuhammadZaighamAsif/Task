@@ -1,0 +1,459 @@
+import { describe, expect, it, vi } from "vitest";
+import type { AiResult, AiTurn } from "@/lib/ai/gemini";
+import type { ActionPlan, ActionPreview, Column, DataRow, QueryPlan, QueryResult } from "@/lib/data/types";
+import {
+  buildActionReply,
+  buildDataSystemPrompt,
+  buildMultiReply,
+  buildRetryTurns,
+  capResult,
+  COPILOT_LIMITS,
+  describeQueryResult,
+  isComparePlan,
+  parseIntent,
+  renderQueryReply,
+  resolveIntent,
+  sampleRowLine,
+} from "./data-copilot";
+
+const columns: Column[] = [
+  { key: "name", label: "Customer", type: "text" },
+  { key: "amount", label: "Amount", type: "currency" },
+  { key: "status", label: "Status", type: "text" },
+];
+
+function makeRows(count: number): DataRow[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `r${i}`,
+    position: i,
+    data: { name: `Customer ${i}`, amount: i * 10, status: i % 2 ? "Paid" : "Unpaid" },
+    updatedAt: "2026-01-01T00:00:00Z",
+  }));
+}
+
+describe("buildDataSystemPrompt", () => {
+  const prompt = buildDataSystemPrompt({
+    datasetName: "Invoices",
+    columns,
+    rowCount: 120,
+    sampleRows: makeRows(40).map((r) => r.data),
+    today: "2026-12-17",
+  });
+
+  it("lists columns, row count and today's date", () => {
+    expect(prompt).toContain('key "amount", label "Amount", type currency');
+    expect(prompt).toContain("120 rows");
+    expect(prompt).toContain("2026-12-17");
+  });
+
+  it("sends at most the sample rows", () => {
+    const lines = prompt.split("\n").filter((l) => l.startsWith('{"name":'));
+    expect(lines).toHaveLength(COPILOT_LIMITS.sampleRows);
+    expect(prompt).not.toContain("Customer 39");
+  });
+
+  it("describes the three intents", () => {
+    expect(prompt).toContain('"type":"answer"');
+    expect(prompt).toContain('"type":"query"');
+    expect(prompt).toContain('"type":"action"');
+  });
+
+  it("handles an empty table", () => {
+    const empty = buildDataSystemPrompt({ datasetName: "x", columns, rowCount: 0, sampleRows: [], today: "2026-01-01" });
+    expect(empty).toContain("the table is empty");
+  });
+});
+
+describe("sampleRowLine", () => {
+  it("truncates long values and ignores unknown keys", () => {
+    const line = sampleRowLine({ name: "x".repeat(500), amount: 5, status: null, secret: "hide" }, columns);
+    const parsed = JSON.parse(line) as Record<string, unknown>;
+    expect((parsed.name as string).length).toBe(COPILOT_LIMITS.sampleValueLength);
+    expect(parsed.status).toBeNull();
+    expect(parsed).not.toHaveProperty("secret");
+  });
+});
+
+describe("parseIntent", () => {
+  it("parses an answer", () => {
+    expect(parseIntent('{"type":"answer","text":" Hello "}')).toEqual({ ok: true, intent: { type: "answer", text: "Hello" } });
+  });
+
+  it("parses a query and an action, even inside code fences", () => {
+    const q = parseIntent('```json\n{"type":"query","query":{"filters":[],"match":"all"},"text":"There are {total}."}\n```');
+    expect(q.ok && q.intent.type).toBe("query");
+    const a = parseIntent('{"type":"action","plan":{"kind":"delete","where":{"filters":[],"match":"all"}},"text":"ok"}');
+    expect(a.ok && a.intent.type).toBe("action");
+  });
+
+  it("rejects bad input without throwing", () => {
+    expect(parseIntent("not json").ok).toBe(false);
+    expect(parseIntent("[1]").ok).toBe(false);
+    expect(parseIntent('{"type":"nope"}').ok).toBe(false);
+    expect(parseIntent('{"type":"answer"}').ok).toBe(false);
+    expect(parseIntent('{"type":"query","text":"x"}').ok).toBe(false);
+    expect(parseIntent('{"type":"action","text":"x"}').ok).toBe(false);
+  });
+});
+
+describe("resolveIntent", () => {
+  const turns: AiTurn[] = [{ role: "user", text: "how many unpaid?" }];
+  const okQuery = (plan: unknown) => ({ ok: true as const, plan: plan as QueryPlan });
+  const okPlan = (plan: unknown) => ({ ok: true as const, plan: plan as ActionPlan });
+  const queryJson = JSON.stringify({ type: "query", query: { filters: [], match: "all" }, text: "{total} found" });
+
+  it("returns a valid intent on the first try", async () => {
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: true, text: queryJson }));
+    const out = await resolveIntent({ turns, ask, validateQuery: okQuery, validatePlan: okPlan });
+    expect(out.ok && out.intent.type).toBe("query");
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries once with the validation error, then succeeds", async () => {
+    const ask = vi
+      .fn<(t: AiTurn[]) => Promise<AiResult>>()
+      .mockResolvedValueOnce({ ok: true, text: queryJson })
+      .mockResolvedValueOnce({ ok: true, text: queryJson });
+    let calls = 0;
+    const validateQuery = (plan: unknown) =>
+      ++calls === 1 ? { ok: false as const, error: 'Unknown column "foo".' } : okQuery(plan);
+    const out = await resolveIntent({ turns, ask, validateQuery, validatePlan: okPlan });
+    expect(out.ok).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+    const retryTurns = ask.mock.calls[1][0];
+    expect(retryTurns).toHaveLength(3);
+    expect(retryTurns[2].text).toContain('Unknown column "foo".');
+  });
+
+  it("falls back to unmapped after the retry also fails", async () => {
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: true, text: queryJson }));
+    const out = await resolveIntent({
+      turns,
+      ask,
+      validateQuery: () => ({ ok: false, error: "bad" }),
+      validatePlan: okPlan,
+    });
+    expect(out).toEqual({ ok: false, reason: "unmapped", error: "bad" });
+    expect(ask).toHaveBeenCalledTimes(COPILOT_LIMITS.maxAttempts);
+  });
+
+  it("recovers from invalid JSON on the first attempt", async () => {
+    const ask = vi
+      .fn<(t: AiTurn[]) => Promise<AiResult>>()
+      .mockResolvedValueOnce({ ok: true, text: "oops" })
+      .mockResolvedValueOnce({ ok: true, text: '{"type":"answer","text":"Hi"}' });
+    const out = await resolveIntent({ turns, ask, validateQuery: okQuery, validatePlan: okPlan });
+    expect(out.ok && out.intent).toEqual({ type: "answer", text: "Hi" });
+  });
+
+  it("reports AI failures without retrying", async () => {
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: false, kind: "overloaded", message: "x" }));
+    const out = await resolveIntent({ turns, ask, validateQuery: okQuery, validatePlan: okPlan });
+    expect(out).toEqual({ ok: false, reason: "ai", kind: "overloaded" });
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("validates action plans", async () => {
+    const ask = vi.fn(
+      async (): Promise<AiResult> => ({
+        ok: true,
+        text: '{"type":"action","plan":{"kind":"delete","where":{"filters":[],"match":"all"}},"text":"Delete them"}',
+      }),
+    );
+    const out = await resolveIntent({
+      turns,
+      ask,
+      validateQuery: okQuery,
+      validatePlan: () => ({ ok: false, error: "no" }),
+    });
+    expect(out.ok).toBe(false);
+  });
+});
+
+describe("buildRetryTurns", () => {
+  it("appends the model reply and the error as a user turn", () => {
+    const out = buildRetryTurns([{ role: "user", text: "q" }], "bad", "Because.");
+    expect(out.map((t) => t.role)).toEqual(["user", "model", "user"]);
+    expect(out[2].text).toContain("Because.");
+  });
+});
+
+describe("query replies", () => {
+  const rows: QueryResult = { kind: "rows", total: 12, rows: makeRows(10), columns };
+  const value: QueryResult = { kind: "value", label: "Total of Amount", value: 12345.678 };
+  const groups: QueryResult = {
+    kind: "groups",
+    label: "Count by Status",
+    groups: [
+      { key: "Paid", value: 20 },
+      { key: "Unpaid", value: 15 },
+      { key: null, value: 2 },
+    ],
+  };
+
+  it("describes results using only computed numbers", () => {
+    expect(describeQueryResult(rows)).toBe("Found 12 rows. Showing the first 10.");
+    expect(describeQueryResult({ ...rows, total: 1, rows: makeRows(1) })).toBe("Found 1 row.");
+    expect(describeQueryResult({ ...rows, total: 0, rows: [] })).toBe("No rows match that.");
+    expect(describeQueryResult(value)).toBe("Total of Amount: **12,345.68**");
+    expect(describeQueryResult({ kind: "value", label: "Average", value: null })).toContain("nothing to calculate");
+    expect(describeQueryResult(groups)).toBe("Count by Status: Paid 20, Unpaid 15, (empty) 2.");
+  });
+
+  it("mentions how many groups were left out", () => {
+    const many: QueryResult = {
+      kind: "groups",
+      label: "Count by City",
+      groups: Array.from({ length: 8 }, (_, i) => ({ key: `C${i}`, value: i + 1 })),
+    };
+    expect(describeQueryResult(many)).toContain("and 3 more groups");
+  });
+
+  it("fills placeholders from the result", () => {
+    expect(renderQueryReply("There are {total} unpaid invoices.", rows)).toBe("There are 12 unpaid invoices.");
+    expect(renderQueryReply("The total is {value}.", value)).toBe("The total is 12,345.68.");
+  });
+
+  it("ignores model text that contains its own digits", () => {
+    expect(renderQueryReply("There are 99 unpaid invoices.", rows)).toBe(describeQueryResult(rows));
+    expect(renderQueryReply("About 7 of {total}", rows)).toBe(describeQueryResult(rows));
+  });
+
+  it("falls back when a placeholder does not fit the result", () => {
+    expect(renderQueryReply("The total is {value}.", rows)).toBe(describeQueryResult(rows));
+    expect(renderQueryReply("Found {total}.", groups)).toBe(describeQueryResult(groups));
+  });
+
+  it("adds the computed numbers after a number-free intro", () => {
+    expect(renderQueryReply("Here are your overdue customers.", rows)).toBe(
+      `Here are your overdue customers. ${describeQueryResult(rows)}`,
+    );
+    expect(renderQueryReply("", rows)).toBe(describeQueryResult(rows));
+  });
+});
+
+describe("capResult", () => {
+  it("caps rows but keeps the total", () => {
+    const big: QueryResult = { kind: "rows", total: 500, rows: makeRows(120), columns };
+    const capped = capResult(big);
+    expect(capped.kind === "rows" && capped.rows).toHaveLength(COPILOT_LIMITS.maxResultRows);
+    expect(capped.kind === "rows" && capped.total).toBe(500);
+  });
+
+  it("leaves other results alone", () => {
+    const v: QueryResult = { kind: "value", label: "x", value: 1 };
+    expect(capResult(v)).toBe(v);
+  });
+});
+
+describe("buildActionReply", () => {
+  const plan: ActionPlan = { kind: "delete", where: { filters: [], match: "all" } };
+  const preview = (affected: number, summary: string): ActionPreview => ({
+    plan,
+    summary,
+    affected,
+    changes: [],
+    truncated: false,
+  });
+
+  it("uses the engine summary and asks for confirmation", () => {
+    expect(buildActionReply(preview(12, 'Update 12 rows: set Status to "Overdue".'))).toBe(
+      'Update 12 rows: set Status to "Overdue". Review the changes below. Nothing changes until you confirm.',
+    );
+  });
+
+  it("says so when nothing matches", () => {
+    expect(buildActionReply(preview(0, "Delete 0 rows"))).toBe("No rows match that, so nothing would change.");
+  });
+});
+
+describe("multi-part requests", () => {
+  const q = (n: number) => ({ query: { filters: [], match: "all" }, text: `Question ${n}` });
+  const multi = (extra: Record<string, unknown>) => JSON.stringify({ type: "multi", queries: [q(1), q(2)], ...extra });
+
+  it("parses several questions and one change", () => {
+    const out = parseIntent(multi({ action: { plan: { kind: "delete", where: {} }, text: "Remove it" } }));
+    expect(out.ok && out.intent.type === "multi" && out.intent.queries).toHaveLength(2);
+    expect(out.ok && out.intent.type === "multi" && out.intent.action?.text).toBe("Remove it");
+  });
+
+  it("keeps only the first questions and counts the rest", () => {
+    const out = parseIntent(JSON.stringify({ type: "multi", queries: [q(1), q(2), q(3), q(4), q(5)] }));
+    expect(out.ok && out.intent.type === "multi" && [out.intent.queries.length, out.intent.dropped]).toEqual([3, 2]);
+  });
+
+  it("uses the first change of a list and flags that more were asked", () => {
+    const action = { plan: { kind: "insert", rows: [{}] }, text: "a" };
+    const out = parseIntent(multi({ action: [action, action] }));
+    expect(out.ok && out.intent.type === "multi" && [!!out.intent.action, out.intent.moreChanges]).toEqual([true, true]);
+    const flagged = parseIntent(multi({ action, more_changes: true }));
+    expect(flagged.ok && flagged.intent.type === "multi" && flagged.intent.moreChanges).toBe(true);
+  });
+
+  it("rejects an empty multi and malformed items", () => {
+    expect(parseIntent('{"type":"multi"}').ok).toBe(false);
+    expect(parseIntent('{"type":"multi","queries":[{"text":"x"}]}').ok).toBe(false);
+    expect(parseIntent('{"type":"multi","queries":"nope"}').ok).toBe(false);
+    expect(parseIntent('{"type":"multi","queries":[],"action":{"text":"x"}}').ok).toBe(false);
+  });
+
+  it("still parses the single shapes of earlier versions", () => {
+    expect(parseIntent('{"type":"query","query":{"filters":[]},"text":"x"}').ok).toBe(true);
+    expect(parseIntent('{"type":"action","plan":{"kind":"delete"},"text":"x"}').ok).toBe(true);
+  });
+
+  const turns: AiTurn[] = [{ role: "user", text: "q" }];
+  const okQuery = (plan: unknown) => ({ ok: true as const, plan: plan as QueryPlan });
+  const okPlan = (plan: unknown) => ({ ok: true as const, plan: plan as ActionPlan });
+  const body = multi({ action: { plan: { kind: "update", where: {}, set: {} }, text: "Mark paid" } });
+
+  it("validates every part and returns the validated multi intent", async () => {
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: true, text: body }));
+    const out = await resolveIntent({ turns, ask, validateQuery: okQuery, validatePlan: okPlan });
+    expect(out.ok && out.intent.type).toBe("multi");
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries once naming the failing question, then gives up as unmapped", async () => {
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: true, text: body }));
+    let seen = 0;
+    const out = await resolveIntent({
+      turns,
+      ask,
+      validateQuery: (plan) => (++seen % 2 === 0 ? { ok: false, error: "Unknown column." } : okQuery(plan)),
+      validatePlan: okPlan,
+    });
+    expect(out).toEqual({ ok: false, reason: "unmapped", error: "Question 2: Unknown column." });
+    expect(ask).toHaveBeenCalledTimes(COPILOT_LIMITS.maxAttempts);
+    expect((ask.mock.calls[1] as unknown as [AiTurn[]])[0][2].text).toContain("Question 2: Unknown column.");
+  });
+
+  it("names the change when its plan is invalid", async () => {
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: true, text: body }));
+    const out = await resolveIntent({ turns, ask, validateQuery: okQuery, validatePlan: () => ({ ok: false, error: "No such column." }) });
+    expect(!out.ok && out.reason === "unmapped" && out.error).toBe("The change: No such column.");
+  });
+
+  it("never runs anything the validators reject", async () => {
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: true, text: body }));
+    const out = await resolveIntent({ turns, ask, validateQuery: () => ({ ok: false, error: "no" }), validatePlan: okPlan });
+    expect(out.ok).toBe(false);
+  });
+});
+
+describe("compare intents", () => {
+  const turns: AiTurn[] = [{ role: "user", text: "who is missing?" }];
+  const okQuery = (plan: unknown) => ({ ok: true as const, plan: plan as QueryPlan });
+  const okPlan = (plan: unknown) => ({ ok: true as const, plan: plan as ActionPlan });
+  const compare = { kind: "compare", mode: "missing_in_other", column: "name", other: { datasetId: "x", column: "y" } };
+  const text = JSON.stringify({ type: "query", query: compare, text: "Some are missing" });
+
+  it("routes a compare plan to the compare validator", async () => {
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: true, text }));
+    const validateCompare = vi.fn((plan: unknown) => ({ ok: true as const, plan: plan as never }));
+    const validateQuery = vi.fn(okQuery);
+    const out = await resolveIntent({ turns, ask, validateQuery, validatePlan: okPlan, validateCompare });
+    expect(out.ok && out.intent.type === "query" && isComparePlan(out.intent.query)).toBe(true);
+    expect(validateCompare).toHaveBeenCalledTimes(1);
+    expect(validateQuery).not.toHaveBeenCalled();
+  });
+
+  it("rejects a compare plan when no other sheet is selected", async () => {
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: true, text }));
+    const out = await resolveIntent({ turns, ask, validateQuery: okQuery, validatePlan: okPlan });
+    expect(out.ok).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(COPILOT_LIMITS.maxAttempts);
+  });
+
+  it("accepts compare plans inside a multi reply", async () => {
+    const multi = JSON.stringify({ type: "multi", queries: [{ query: compare, text: "a" }, { query: { filters: [] }, text: "b" }] });
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: true, text: multi }));
+    const out = await resolveIntent({
+      turns,
+      ask,
+      validateQuery: okQuery,
+      validatePlan: okPlan,
+      validateCompare: (plan) => ({ ok: true, plan: plan as never }),
+    });
+    expect(out.ok && out.intent.type === "multi" && out.intent.queries.map((x) => isComparePlan(x.query))).toEqual([true, false]);
+  });
+
+  it("writes the sentence of a comparison in code, ignoring the model's text", () => {
+    const result: QueryResult = {
+      kind: "compare",
+      mode: "missing_in_other",
+      label: "12 of 88 rows in Customers have no match in Invoices (Email against Customer email).",
+      total: 12,
+      considered: 88,
+      emptyKeys: 0,
+      rows: [],
+      columns,
+      values: [],
+    };
+    expect(renderQueryReply("I found 99 of them", result)).toBe(result.label);
+    expect(describeQueryResult(result)).toBe(result.label);
+  });
+
+  it("caps comparison rows like other results", () => {
+    const result: QueryResult = { kind: "compare", mode: "in_both", label: "x", total: 80, considered: 80, emptyKeys: 0, rows: makeRows(80), columns, values: [] };
+    const capped = capResult(result, 50);
+    expect(capped.kind === "compare" && capped.rows).toHaveLength(50);
+    expect(capped.kind === "compare" && capped.total).toBe(80);
+  });
+});
+
+describe("prompt with several sheets", () => {
+  const base = { datasetName: "Customers", columns, rowCount: 88, sampleRows: [], today: "2026-12-18" };
+  const other = {
+    id: "11111111-1111-4111-8111-111111111111",
+    name: "Invoices",
+    columns: [{ key: "inv", label: "Invoice", type: "text" as const }],
+    rowCount: 40,
+    sampleRows: makeRows(9).map((r) => ({ inv: String(r.data.name) })),
+  };
+
+  it("describes multi-part replies and the limits", () => {
+    const prompt = buildDataSystemPrompt(base);
+    expect(prompt).toContain('"type":"multi"');
+    expect(prompt).toContain(`up to ${COPILOT_LIMITS.maxQuestions} questions and at most ONE change`);
+    expect(prompt).toContain("more_changes");
+    expect(prompt).toContain('"bucket"');
+  });
+
+  it("offers compare only when another sheet is selected", () => {
+    expect(buildDataSystemPrompt(base)).not.toContain('"kind": "compare"');
+    expect(buildDataSystemPrompt(base)).toContain("Also use another sheet");
+    const prompt = buildDataSystemPrompt({ ...base, otherSheets: [other] });
+    expect(prompt).toContain('"kind": "compare"');
+    expect(prompt).toContain(other.id);
+    expect(prompt).toContain('key "inv"');
+    expect(prompt.split("\n").filter((l) => l.startsWith('{"inv":'))).toHaveLength(COPILOT_LIMITS.otherSampleRows);
+  });
+});
+
+describe("buildMultiReply", () => {
+  const preview = { plan: { kind: "update" }, summary: "Update 1 row: set Status to Paid", affected: 1, changes: [], truncated: false } as unknown as ActionPreview;
+
+  it("leads with the number of answers", () => {
+    expect(buildMultiReply({ answered: 3, preview: null, dropped: 0, moreChanges: false })).toBe("Here are your 3 answers.");
+    expect(buildMultiReply({ answered: 1, preview: null, dropped: 0, moreChanges: false })).toBe("Here is your answer.");
+  });
+
+  it("adds the change review and says the answers predate it", () => {
+    const text = buildMultiReply({ answered: 2, preview, dropped: 0, moreChanges: false });
+    expect(text).toContain("Here are your 2 answers.");
+    expect(text).toContain("before the change");
+    expect(text).toContain("Nothing changes until you confirm");
+  });
+
+  it("tells the user plainly what was left for later", () => {
+    const text = buildMultiReply({ answered: 3, preview, dropped: 2, moreChanges: true });
+    expect(text).toContain("left out the last 2. Ask them next.");
+    expect(text).toContain("one change per message");
+    expect(buildMultiReply({ answered: 3, preview: null, dropped: 1, moreChanges: false })).toContain("last one. Ask it next.");
+  });
+
+  it("works with only a change", () => {
+    expect(buildMultiReply({ answered: 0, preview, dropped: 0, moreChanges: false })).toBe(buildActionReply(preview));
+  });
+});

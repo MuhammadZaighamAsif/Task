@@ -1,0 +1,58 @@
+# Prompt and spec files (private, not for the repo)
+prompt.md
+prompt-*.md
+*.prompt.md
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+.yarn/*
+
+# Next.js and build output
+.next/
+out/
+build/
+dist/
+next-env.d.ts
+*.tsbuildinfo
+
+# Vercel
+.vercel
+
+# Supabase local files
+supabase/.branches
+supabase/.temp
+
+# Testing
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+.playwright-mcp/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor-extension runtime files
+.github/modernize/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.pem
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Archived code (kept locally for reference, not part of the app)
+_archive/

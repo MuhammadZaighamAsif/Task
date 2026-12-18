@@ -1,0 +1,79 @@
+import "server-only";
+
+import { NextResponse } from "next/server";
+import { getViewer, type Viewer } from "@/lib/entitlements";
+import { LIMIT_REACHED, type LimitReachedBody } from "@/lib/plans";
+import { createClient } from "@/lib/supabase/server";
+import {
+  AlreadyUndoneError,
+  ImportError,
+  NotFoundError,
+  NotUndoableError,
+  NothingToChangeError,
+  PlanError,
+  RowLimitError,
+} from "./errors";
+import { getDataset, type Db } from "./store";
+import type { DatasetSummary } from "./types";
+
+/** JSON response that is never cached (this is private, per-user data). */
+export function json(body: unknown, status = 200, headers?: Record<string, string>): NextResponse {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
+}
+
+export function limitReached(limit: LimitReachedBody["limit"], used?: number, max?: number, message?: string): NextResponse {
+  const body: LimitReachedBody & { message?: string } = { error: LIMIT_REACHED, limit, used, max, ...(message ? { message } : {}) };
+  return json(body, 402);
+}
+
+export const UNAUTHENTICATED = { error: "unauthenticated" } as const;
+
+/** Read a JSON request body; returns undefined when it is missing or malformed. */
+export async function readJson(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    return undefined;
+  }
+}
+
+export function badRequest(message: string, error = "invalid_request"): NextResponse {
+  return json({ error, message }, 400);
+}
+
+/** Map a thrown error to a friendly, safe response. Internal details are logged, never returned. */
+export function errorResponse(e: unknown, scope: string): NextResponse {
+  if (e instanceof ImportError) return json({ error: "invalid_file", message: e.message }, 400);
+  if (e instanceof RowLimitError) return limitReached("rows", e.used, e.max, e.message);
+  if (e instanceof PlanError) return json({ error: "invalid_plan", message: e.message }, 400);
+  if (e instanceof NothingToChangeError) return json({ error: "nothing_to_change", message: e.message }, 400);
+  if (e instanceof NotUndoableError) return json({ error: "not_undoable", message: e.message }, 400);
+  if (e instanceof NotFoundError) return json({ error: "not_found", message: e.message }, 404);
+  if (e instanceof AlreadyUndoneError) return json({ error: "already_undone", message: e.message }, 409);
+  console.error(`[${scope}]`, e instanceof Error ? e.message : e);
+  return json({ error: "server_error", message: "Something went wrong on our side. Please try again." }, 500);
+}
+
+export type Authorized = { viewer: Viewer; supabase: Db };
+
+/** A signed-in (non-guest) viewer and a user-scoped Supabase client, or a 401 response. */
+export async function authorize(): Promise<({ ok: true } & Authorized) | { ok: false; response: NextResponse }> {
+  const viewer = await getViewer();
+  if (!viewer || viewer.isGuest) return { ok: false, response: json(UNAUTHENTICATED, 401) };
+  return { ok: true, viewer, supabase: await createClient() };
+}
+
+/** Like authorize(), plus the dataset (RLS makes other people's datasets invisible: 404). */
+export async function authorizeDataset(
+  id: string,
+): Promise<({ ok: true; dataset: DatasetSummary } & Authorized) | { ok: false; response: NextResponse }> {
+  const auth = await authorize();
+  if (!auth.ok) return auth;
+  try {
+    const dataset = await getDataset(auth.supabase, id);
+    if (!dataset) return { ok: false, response: json({ error: "not_found", message: "We couldn't find that dataset." }, 404) };
+    return { ...auth, dataset };
+  } catch (e) {
+    return { ok: false, response: errorResponse(e, "authorizeDataset") };
+  }
+}

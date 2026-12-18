@@ -1,0 +1,111 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { buttonVariants } from "@/components/ui/button";
+import { PageHeader } from "@/components/dashboard/page-header";
+import { buildChecklist, isAllSet } from "@/components/dashboard/checklist";
+import { ChecklistCard } from "@/components/dashboard/checklist-card";
+import { firstName } from "@/components/dashboard/format";
+import { RecentActivity } from "@/components/dashboard/recent-activity";
+import { StatCards } from "@/components/dashboard/stat-cards";
+import { UpgradeBanner } from "@/components/dashboard/upgrade-banner";
+import { UpgradedToast } from "@/components/dashboard/upgraded-toast";
+import { UsageChart } from "@/components/dashboard/usage-chart";
+import { buildUsageSeries, lastDays, type UsageRow } from "@/components/dashboard/usage-series";
+import { WelcomeCard } from "@/components/dashboard/welcome-card";
+import { YourSpreadsheets } from "@/components/dashboard/your-spreadsheets";
+import { listDatasets, listRecentChanges } from "@/components/data/server";
+import { siteConfig } from "@/config/site";
+import { getProfile, getUsageToday, getViewer } from "@/lib/entitlements";
+import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
+
+export const metadata: Metadata = { title: "Overview" };
+
+export default async function DashboardPage() {
+  const viewer = await getViewer();
+  if (!viewer || viewer.isGuest) redirect("/login?next=/dashboard");
+
+  const now = new Date();
+  const [firstDay] = lastDays(now, 7);
+  const supabase = await createClient();
+
+  const [profile, usage, weekRows, lifetime, spreadsheets, recentChanges] = await Promise.all([
+    getProfile(viewer),
+    getUsageToday(viewer),
+    supabase
+      .from("usage_counters")
+      .select("day, count")
+      .eq("user_id", viewer.user.id)
+      .gte("day", firstDay)
+      .returns<UsageRow[]>(),
+    supabase
+      .from("usage_counters")
+      .select("day", { count: "exact", head: true })
+      .eq("user_id", viewer.user.id)
+      .gt("count", 0),
+    listDatasets(supabase, 5),
+    listRecentChanges(supabase, 5),
+  ]);
+
+  const series = buildUsageSeries(weekRows.data ?? [], now, 7);
+  const hasUsage = (lifetime.count ?? 0) > 0 || series.some((d) => d.total > 0) || spreadsheets.total > 0;
+  const checklist = buildChecklist({ displayName: profile.displayName, plan: profile.plan, hasUsage });
+  const allSet = isAllSet(checklist);
+  const name = firstName(profile.displayName);
+  const { primaryAction } = siteConfig;
+  const actionButton = "h-11 flex-1 sm:h-9 sm:flex-none";
+
+  return (
+    <div className="flex flex-col gap-6">
+      <UpgradedToast />
+      <PageHeader
+        title={`${hasUsage ? "Welcome back" : "Welcome"}${name ? `, ${name}` : ""}`}
+        description="Here's what's happening with your account today."
+        actions={
+          <>
+            <Link href={primaryAction.href} className={cn(buttonVariants({ size: "lg" }), actionButton)}>
+              {primaryAction.label}
+            </Link>
+            <Link
+              href={profile.plan === "pro" ? "/dashboard/billing" : "/pricing"}
+              className={cn(buttonVariants({ variant: "outline", size: "lg" }), actionButton)}
+            >
+              {profile.plan === "pro" ? "Manage billing" : "Upgrade to Pro"}
+            </Link>
+          </>
+        }
+      />
+
+      {hasUsage ? null : <WelcomeCard />}
+
+      <YourSpreadsheets
+        datasets={spreadsheets.datasets}
+        total={spreadsheets.total}
+        atDatasetLimit={spreadsheets.total >= viewer.limits.datasets}
+      />
+
+      <StatCards plan={profile.plan} planRenewsAt={profile.planRenewsAt} usage={usage} />
+
+      {allSet ? (
+        <>
+          <ChecklistCard checklist={checklist} />
+          <UsageChart series={series} />
+        </>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-5">
+          <div className="lg:col-span-3">
+            <UsageChart series={series} />
+          </div>
+          <div className="lg:col-span-2">
+            <ChecklistCard checklist={checklist} />
+          </div>
+        </div>
+      )}
+
+      {profile.plan === "free" ? <UpgradeBanner /> : null}
+
+      <RecentActivity changes={recentChanges} />
+    </div>
+  );
+}
