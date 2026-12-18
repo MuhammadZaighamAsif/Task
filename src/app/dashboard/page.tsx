@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
-import { PageHeader } from "@/components/dashboard/page-header";
+import { OverviewHero } from "@/components/dashboard/overview-hero";
 import { buildChecklist, isAllSet } from "@/components/dashboard/checklist";
 import { QuickActions } from "@/components/dashboard/quick-actions";
 import { ChecklistCard } from "@/components/dashboard/checklist-card";
@@ -60,9 +60,11 @@ export default async function DashboardPage() {
   return (
     <div className="flex flex-col gap-6">
       <UpgradedToast />
-      <PageHeader
+      <OverviewHero
         title={`${hasUsage ? "Welcome back" : "Welcome"}${name ? `, ${name}` : ""}`}
-        description="Here's what's happening with your account today."
+        description="Open a spreadsheet, ask the assistant a question, or check how much of today's allowance is left."
+        plan={profile.plan}
+        now={now}
         actions={
           <>
             <Link href={primaryAction.href} className={cn(buttonVariants({ size: "lg" }), actionButton)}>
@@ -70,7 +72,7 @@ export default async function DashboardPage() {
             </Link>
             <Link
               href={profile.plan === "pro" ? "/dashboard/billing" : "/pricing"}
-              className={cn(buttonVariants({ variant: "outline", size: "lg" }), actionButton)}
+              className={cn(buttonVariants({ variant: "outline", size: "lg" }), actionButton, "bg-card")}
             >
               {profile.plan === "pro" ? "Manage billing" : "Upgrade to Pro"}
             </Link>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Crown, FileUp, Sparkles, Stethoscope, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -19,6 +19,16 @@ export const USAGE_EXPLANATIONS: Record<UsageKind, string> = {
   generation: "Counts each time you run a data health check on a spreadsheet. Your count starts again every day at midnight UTC.",
   regeneration: "Counts each Excel or CSV file you upload. Samples don't count. Your count starts again every day at midnight UTC.",
 };
+
+const USAGE_ICONS: Record<UsageKind, LucideIcon> = { npc_message: Sparkles, generation: Stethoscope, regeneration: FileUp };
+
+function IconTile({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+      <Icon aria-hidden="true" className="size-4" />
+    </span>
+  );
+}
 
 export type UsageToday = Record<UsageKind, { used: number; max: number }>;
 
@@ -47,10 +57,13 @@ export function StatCards({
 function PlanCard({ plan, planRenewsAt }: { plan: Plan; planRenewsAt: string | null }) {
   const renews = formatDate(planRenewsAt);
   return (
-    <Card>
+    <Card className="transition-shadow hover:shadow-md">
       <CardContent className="flex h-full flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-medium text-muted-foreground">Current plan</p>
+          <div className="flex items-center gap-2">
+            <IconTile icon={Crown} />
+            <p className="text-sm font-medium text-muted-foreground">Current plan</p>
+          </div>
           <Link
             href="/dashboard/billing"
             className="inline-flex min-h-11 items-center gap-0.5 rounded px-1 text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60 sm:-my-3 sm:min-h-9 sm:text-xs"
@@ -76,10 +89,13 @@ function UsageCard({ kind, plan, used, max }: { kind: UsageKind; plan: Plan; use
   const atLimit = max > 0 && used >= max;
   const label = USAGE_LABELS[kind];
   return (
-    <Card>
+    <Card className="transition-shadow hover:shadow-md">
       <CardContent className="flex h-full flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-medium text-muted-foreground">{label}</p>
+          <div className="flex min-w-0 items-center gap-2">
+            <IconTile icon={USAGE_ICONS[kind]} />
+            <p className="truncate text-sm font-medium text-muted-foreground">{label}</p>
+          </div>
           <InfoPopover label={`What counts as ${label}`}>{USAGE_EXPLANATIONS[kind]}</InfoPopover>
         </div>
         <p className="flex flex-wrap items-baseline gap-x-1 tabular-nums">
