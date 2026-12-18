@@ -170,18 +170,6 @@ export function pluralize(count: number, singular: string, plural = `${singular}
   return `${count.toLocaleString("en-US")} ${count === 1 ? singular : plural}`;
 }
 
-/** "Showing 1–50 of 312", or "No rows" when empty. */
-export function formatRange(page: number, pageSize: number, total: number): string {
-  if (total <= 0) return "No rows";
-  const start = (page - 1) * pageSize + 1;
-  const end = Math.min(total, page * pageSize);
-  return `Showing ${start.toLocaleString("en-US")}–${end.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`;
-}
-
-export function pageCount(total: number, pageSize: number): number {
-  return Math.max(1, Math.ceil(total / pageSize));
-}
-
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;

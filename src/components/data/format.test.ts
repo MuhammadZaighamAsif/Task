@@ -4,9 +4,7 @@ import {
   cellToInput,
   formatBytes,
   formatCell,
-  formatRange,
   isIsoDate,
-  pageCount,
   parseInput,
   pluralize,
   relativeTime,
@@ -104,15 +102,8 @@ describe("relativeTime", () => {
   });
 });
 
-describe("paging and counts", () => {
-  it("formats the visible range", () => {
-    expect(formatRange(1, 50, 312)).toBe("Showing 1–50 of 312");
-    expect(formatRange(7, 50, 312)).toBe("Showing 301–312 of 312");
-    expect(formatRange(1, 50, 0)).toBe("No rows");
-  });
-  it("counts pages and pluralizes", () => {
-    expect(pageCount(0, 50)).toBe(1);
-    expect(pageCount(101, 50)).toBe(3);
+describe("counts", () => {
+  it("pluralizes", () => {
     expect(pluralize(1, "row")).toBe("1 row");
     expect(pluralize(1200, "row")).toBe("1,200 rows");
   });

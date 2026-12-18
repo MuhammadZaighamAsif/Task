@@ -11,6 +11,8 @@ const querySchema = z.object({
   dir: z.enum(["asc", "desc"]).default("asc"),
   page: z.coerce.number().int().min(1).max(100_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
+  /** Start after this many rows. Overrides `page`; lets a scrolling table continue exactly where it stopped. */
+  offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
   where: z.string().max(50_000).optional(),
 });
 
@@ -50,7 +52,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/datasets/[id
   }
 
   try {
-    const offset = (page - 1) * pageSize;
+    const offset = parsed.data.offset ?? (page - 1) * pageSize;
     if (!where) {
       const result = await queryRowsPage(supabase, {
         datasetId: id,

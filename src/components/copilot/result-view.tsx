@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { BarChart3, Table2 } from "lucide-react";
 import type { Column, QueryResult } from "@/lib/data/types";
 import { formatNumber } from "@/lib/ai/data-copilot";
@@ -51,11 +51,29 @@ function RowsTable({ rows, columns, caption }: { rows: Extract<QueryResult, { ki
   );
 }
 
+/** One matching row, every column, as label and value pairs ("tell me about Imran Butt"). */
+function RowDetail({ row, columns }: { row: Extract<QueryResult, { kind: "rows" }>["rows"][number]; columns: readonly Column[] }) {
+  return (
+    <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm">
+      {columns.map((column) => (
+        <Fragment key={column.key}>
+          <dt className="text-xs text-muted-foreground">{column.label}</dt>
+          <dd className={cn("min-w-0 break-words", isNumeric(column) && "tabular-nums")}>
+            {formatCell(row.data[column.key], column.type, column.currency)}
+          </dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
 function RowsResult({ result }: { result: Extract<QueryResult, { kind: "rows" }> }) {
   const columns: Column[] = result.columns.slice(0, MAX_COLUMNS);
   const rows = result.rows.slice(0, PREVIEW_ROWS);
 
   if (result.total === 0 || rows.length === 0) return <Empty>No rows match.</Empty>;
+  // A single row is easier to read as a card with every field than as a wide, cut-off table.
+  if (result.total === 1 && rows.length === 1) return <RowDetail row={rows[0]} columns={result.columns} />;
 
   const hidden = result.total - rows.length;
   const hiddenColumns = result.columns.length - columns.length;

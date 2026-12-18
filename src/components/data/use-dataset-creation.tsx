@@ -4,9 +4,10 @@ import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useUpgradePrompt } from "@/components/paywall/use-upgrade-prompt";
-import { ApiError, createSampleDataset, errorMessage, importGoogleSheet, inspectUpload, uploadDataset, type ImportResult } from "./api";
+import { ApiError, createBlankDataset, createSampleDataset, errorMessage, importGoogleSheet, inspectUpload, uploadDataset, type ImportResult } from "./api";
 import { checkFile } from "./file-check";
 import { pluralize } from "./format";
+import type { ColumnType } from "@/lib/data/types";
 import { SheetPickerDialog, type PendingWorkbook } from "./sheet-picker-dialog";
 import { needsPicker } from "./sheet-selection";
 
@@ -14,6 +15,7 @@ export type CreationState =
   | { kind: "idle" }
   | { kind: "uploading"; name: string; size: number; phase: "reading" | "opening"; sheets?: number }
   | { kind: "link" }
+  | { kind: "blank" }
   | { kind: "sample"; sampleId: string };
 
 /**
@@ -159,6 +161,26 @@ export function useDatasetCreation({ returnTo, atDatasetLimit = false }: { retur
     [atDatasetLimit, openFor, returnTo, router, showFailure],
   );
 
+  /** Resolves with an error message to show in the dialog, or null when the sheet was created. */
+  const startBlank = useCallback(
+    async (input: { name: string; columns: { label: string; type: ColumnType }[] }): Promise<string | null> => {
+      setError(null);
+      if (atDatasetLimit) {
+        openFor("datasets", returnTo);
+        return null;
+      }
+      setState({ kind: "blank" });
+      try {
+        const { id } = await createBlankDataset(input);
+        router.push(`/dashboard/data/${id}`);
+        return null;
+      } catch (failure) {
+        return handleFailure(failure);
+      }
+    },
+    [atDatasetLimit, handleFailure, openFor, returnTo, router],
+  );
+
   const pickerElement = (
     <SheetPickerDialog
       pending={pending?.workbook ?? null}
@@ -180,6 +202,7 @@ export function useDatasetCreation({ returnTo, atDatasetLimit = false }: { retur
     uploadFile,
     importFromLink,
     startSample,
+    startBlank,
     upgradeElement,
     pickerElement,
   };

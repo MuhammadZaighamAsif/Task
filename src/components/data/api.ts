@@ -3,6 +3,7 @@ import type {
   ActionPreview,
   ChangeRecord,
   Column,
+  ColumnType,
   DataRow,
   DatasetSummary,
   HealthReport,
@@ -117,6 +118,11 @@ export function createSampleDataset(sampleId: string): Promise<{ id: string }> {
   return request<{ id: string }>("/api/datasets/sample", jsonInit("POST", { sampleId }));
 }
 
+/** Create an empty sheet with the columns the person chose. */
+export function createBlankDataset(input: { name: string; columns: { label: string; type: ColumnType }[] }): Promise<{ id: string }> {
+  return request<{ id: string }>("/api/datasets/blank", jsonInit("POST", input));
+}
+
 const summaryInFlight = new Map<string, Promise<DatasetSummary>>();
 
 /**
@@ -148,6 +154,8 @@ export type RowsQuery = {
   search: string;
   sort: { key: string; dir: "asc" | "desc" } | null;
   page: number;
+  /** Rows to skip. Takes precedence over `page` when set. */
+  offset?: number;
   pageSize: number;
   where: Where | null;
 };
@@ -162,6 +170,7 @@ export function rowsUrl(id: string, query: RowsQuery): string {
     params.set("dir", query.sort.dir);
   }
   params.set("page", String(query.page));
+  if (query.offset !== undefined) params.set("offset", String(query.offset));
   params.set("pageSize", String(query.pageSize));
   if (query.where) params.set("where", JSON.stringify(query.where));
   return `${base(id)}/rows?${params.toString()}`;

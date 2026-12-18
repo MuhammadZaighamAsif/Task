@@ -6,9 +6,11 @@ import {
   UNMAPPED_MESSAGE,
   buildActionReply,
   buildDataSystemPrompt,
+  buildDescribeRowPrompt,
   buildMultiReply,
   capResult,
   isComparePlan,
+  isFaithfulDescription,
   renderQueryReply,
   resolveIntent,
   type AnyQuery,
@@ -35,6 +37,28 @@ const schema = createChatRequestSchema().extend({
 
 function json(body: unknown, status: number) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+/**
+ * One extra, optional model call: describe the single row a question matched. It sends only that
+ * row, is checked in code against the row's real values, and any failure just means the plain reply.
+ */
+async function describeRow(
+  messages: readonly { role: string; content: string }[],
+  datasetName: string,
+  columns: DatasetSummary["columns"],
+  row: DataRow["data"],
+): Promise<string | null> {
+  try {
+    const question = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+    const prompt = buildDescribeRowPrompt({ question, datasetName, columns, row });
+    const out = await generate({ ...prompt, temperature: 0.2, maxOutputTokens: 260, timeoutMs: 12_000 });
+    if (!out.ok) return null;
+    const text = out.text.trim();
+    return isFaithfulDescription(text, row, columns) ? text : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -182,8 +206,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     if (intent.type === "query") {
       const result = await execute(intent.query);
+      let reply = renderQueryReply(intent.text, result);
+      // A question about one specific row also gets a short plain-language description of it.
+      if (result.kind === "rows" && result.total === 1 && result.rows.length === 1) {
+        const described = await describeRow(messages, dataset!.name, result.columns, result.rows[0].data);
+        if (described) reply = described;
+      }
       const body: CopilotResponse = {
-        reply: renderQueryReply(intent.text, result),
+        reply,
         result: capResult(result),
         usage: counted,
       };

@@ -234,7 +234,189 @@ function expenses(): SampleDataset {
   };
 }
 
-export const SAMPLE_DATASETS: readonly SampleDataset[] = [customers(), inventory(), expenses()];
+// ---------------------------------------------------------------------------
+// Sales orders (long enough to scroll)
+// ---------------------------------------------------------------------------
+
+function salesOrders(): SampleDataset {
+  const random = rng(61);
+  const items: [string, string, number][] = [
+    ["Wireless earbuds", "Audio", 6500], ["Phone case", "Accessories", 1200], ["Smart watch", "Wearables", 18500], ["Laptop sleeve", "Accessories", 2800],
+    ["Bluetooth speaker", "Audio", 9200], ["Screen protector", "Accessories", 700], ["Fitness band", "Wearables", 7400], ["Power bank", "Accessories", 4600],
+    ["Gaming mouse", "Computing", 5200], ["Mechanical keyboard", "Computing", 12800],
+  ];
+  const regions = ["North", "South", "East", "West"];
+  const channels = ["Website", "Daraz", "Instagram", "Walk-in"];
+  const reps = ["Ayesha", "Bilal", "Hira", "Usman"];
+  const statuses = ["Delivered", "Delivered", "Delivered", "Shipped", "Pending", "Returned"];
+
+  const rows: RowData[] = [];
+  for (let i = 0; i < 160; i += 1) {
+    const [product, category, price] = pick(random, items);
+    const quantity = 1 + Math.floor(random() * 4);
+    rows.push({
+      order_id: `ORD-${3001 + i}`,
+      order_date: isoDate(2026, 1 + Math.floor(random() * 11), 1 + Math.floor(random() * 28)),
+      product,
+      category,
+      quantity,
+      total: price * quantity,
+      region: pick(random, regions),
+      channel: pick(random, channels),
+      sales_rep: pick(random, reps),
+      status: pick(random, statuses),
+    });
+  }
+
+  rows[7].status = "delivered";
+  rows[21].status = "DELIVERED";
+  rows[34].region = "north";
+  rows[48].sales_rep = null;
+  rows[63].sales_rep = null;
+  rows[77].channel = null;
+  rows[90].quantity = 0;
+  rows[104].total = 2_450_000; // likely a typo
+  rows[118].product = " Power bank";
+  rows.push({ ...rows[12] }, { ...rows[55] }); // exact copies
+
+  return {
+    id: "sales-orders",
+    name: "Sales orders",
+    description: "About 160 orders with products, regions, channels and delivery status. Long enough to scroll.",
+    sourceFilename: "sales-orders.xlsx",
+    columns: [
+      { key: "order_id", label: "Order ID", type: "text" },
+      { key: "order_date", label: "Order date", type: "date" },
+      { key: "product", label: "Product", type: "text" },
+      { key: "category", label: "Category", type: "text" },
+      { key: "quantity", label: "Quantity", type: "number" },
+      { key: "total", label: "Total", type: "currency", currency: "PKR" },
+      { key: "region", label: "Region", type: "text" },
+      { key: "channel", label: "Channel", type: "text" },
+      { key: "sales_rep", label: "Sales rep", type: "text" },
+      { key: "status", label: "Status", type: "text" },
+    ],
+    rows,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Team directory
+// ---------------------------------------------------------------------------
+
+function team(): SampleDataset {
+  const random = rng(73);
+  const first = ["Ali", "Sara", "Hassan", "Mahnoor", "Taimoor", "Areeba", "Danish", "Laiba", "Fahad", "Noor", "Shahzaib", "Hania", "Rehan", "Amna", "Junaid"];
+  const last = ["Khan", "Iqbal", "Nawaz", "Baig", "Javed", "Mirza", "Zafar", "Anwar"];
+  const roles: [string, string, number][] = [
+    ["Engineering", "Software engineer", 220000], ["Engineering", "QA engineer", 150000], ["Sales", "Account executive", 140000],
+    ["Sales", "Sales manager", 260000], ["Marketing", "Content marketer", 120000], ["Finance", "Accountant", 135000],
+    ["Operations", "Operations lead", 190000], ["Support", "Support agent", 85000],
+  ];
+  const statuses = ["Active", "Active", "Active", "Active", "On leave", "Probation"];
+
+  const rows: RowData[] = [];
+  for (let i = 0; i < 36; i += 1) {
+    const f = first[i % first.length];
+    const l = last[(i * 5 + Math.floor(i / first.length)) % last.length];
+    const [department, role, base] = pick(random, roles);
+    rows.push({
+      name: `${f} ${l}`,
+      email: `${f}.${l}${i + 1}@company.example`.toLowerCase(),
+      department,
+      role,
+      salary: base + Math.floor(random() * 8) * 5000,
+      hire_date: isoDate(2021 + Math.floor(random() * 5), 1 + Math.floor(random() * 12), 1 + Math.floor(random() * 28)),
+      status: pick(random, statuses),
+    });
+  }
+
+  rows[4].email = null;
+  rows[13].email = null;
+  rows[9].email = "noor.mirza.company.example";
+  rows[6].department = "engineering";
+  rows[18].department = "sales";
+  rows[22].status = "active";
+  rows[11].name = " Sara Iqbal ";
+  rows[27].salary = 9_800_000; // likely a typo
+  rows[30].salary = null;
+  rows.push({ ...rows[8] }); // exact copy
+
+  return {
+    id: "team",
+    name: "Team directory",
+    description: "About 35 employees with department, role, salary, hire date and status.",
+    sourceFilename: "team-directory.xlsx",
+    columns: [
+      { key: "name", label: "Name", type: "text" },
+      { key: "email", label: "Email", type: "email" },
+      { key: "department", label: "Department", type: "text" },
+      { key: "role", label: "Role", type: "text" },
+      { key: "salary", label: "Salary", type: "currency", currency: "PKR" },
+      { key: "hire_date", label: "Hire date", type: "date" },
+      { key: "status", label: "Status", type: "text" },
+    ],
+    rows,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Sales leads
+// ---------------------------------------------------------------------------
+
+function leads(): SampleDataset {
+  const random = rng(89);
+  const companies = ["Nova Textiles", "Bright Dental", "Skyline Realty", "Urban Bites", "Alpha Logistics", "Green Leaf Organics", "Pixel Studio", "Metro Gym", "Crescent Travels", "Zenith Tutors"];
+  const contacts = ["Adeel", "Bushra", "Faisal", "Gul", "Humaira", "Irfan", "Jawad", "Kiran", "Luqman", "Mariam"];
+  const sources = ["Referral", "Website", "LinkedIn", "Cold call", "Event"];
+  const stages = ["New", "Contacted", "Meeting set", "Proposal sent", "Won", "Lost"];
+
+  const rows: RowData[] = [];
+  for (let i = 0; i < 40; i += 1) {
+    const company = companies[i % companies.length];
+    const contact = contacts[(i * 7 + Math.floor(i / companies.length)) % contacts.length];
+    rows.push({
+      company: i < companies.length ? company : `${company} ${Math.floor(i / companies.length) + 1}`,
+      contact,
+      email: `${contact}@${company.toLowerCase().replace(/[^a-z]/g, "")}.example`.toLowerCase(),
+      source: pick(random, sources),
+      stage: pick(random, stages),
+      deal_value: 25000 + Math.floor(random() * 40) * 5000,
+      next_follow_up: isoDate(2026, 12, 1 + Math.floor(random() * 28)),
+    });
+  }
+
+  rows[3].email = null;
+  rows[10].email = null;
+  rows[16].email = "kiran.at.pixelstudio.example";
+  rows[5].stage = "won";
+  rows[20].stage = "LOST";
+  rows[8].source = "linkedin";
+  rows[14].deal_value = null;
+  rows[25].deal_value = 52_000_000; // likely a typo
+  rows[31].next_follow_up = null;
+  rows[2].company = "Skyline Realty ";
+  rows.push({ ...rows[7] }); // exact copy
+
+  return {
+    id: "leads",
+    name: "Sales leads",
+    description: "About 40 leads with source, pipeline stage, deal value and next follow-up date.",
+    sourceFilename: "sales-leads.xlsx",
+    columns: [
+      { key: "company", label: "Company", type: "text" },
+      { key: "contact", label: "Contact", type: "text" },
+      { key: "email", label: "Email", type: "email" },
+      { key: "source", label: "Source", type: "text" },
+      { key: "stage", label: "Stage", type: "text" },
+      { key: "deal_value", label: "Deal value", type: "currency", currency: "PKR" },
+      { key: "next_follow_up", label: "Next follow-up", type: "date" },
+    ],
+    rows,
+  };
+}
+
+export const SAMPLE_DATASETS: readonly SampleDataset[] = [customers(), inventory(), expenses(), salesOrders(), team(), leads()];
 
 export function getSample(id: string): SampleDataset | null {
   return SAMPLE_DATASETS.find((s) => s.id === id) ?? null;

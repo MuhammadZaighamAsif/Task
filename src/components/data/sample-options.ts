@@ -8,7 +8,7 @@ export type SampleOption = {
   name: string;
   description: string;
   /** lucide-react icon name resolved in `sample-cards.tsx`. */
-  icon: "Users" | "Package" | "Receipt";
+  icon: "Users" | "Package" | "Receipt" | "ShoppingCart" | "Briefcase" | "Target";
 };
 
 export const SAMPLE_OPTIONS: readonly SampleOption[] = [
@@ -29,5 +29,23 @@ export const SAMPLE_OPTIONS: readonly SampleOption[] = [
     name: "Monthly expenses",
     description: "30 expenses with vendors, categories, who paid and whether there is a receipt.",
     icon: "Receipt",
+  },
+  {
+    id: "sales-orders",
+    name: "Sales orders",
+    description: "About 160 orders with products, regions, channels and delivery status. Long enough to scroll.",
+    icon: "ShoppingCart",
+  },
+  {
+    id: "team",
+    name: "Team directory",
+    description: "About 35 employees with department, role, salary, hire date and status.",
+    icon: "Briefcase",
+  },
+  {
+    id: "leads",
+    name: "Sales leads",
+    description: "About 40 leads with source, pipeline stage, deal value and next follow-up date.",
+    icon: "Target",
   },
 ];

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Column, HealthIssue } from "@/lib/data/types";
+import type { Column, DataRow, HealthIssue } from "@/lib/data/types";
 import { checkFile } from "./file-check";
 import { groupIssues, scoreHeadline, scoreTone } from "./health-model";
 import { undoBlockedReason } from "./history-sheet";
 import { usageSentence } from "./plan-usage";
 import { buildRowData } from "./row-data";
-import { nextSort } from "./use-dataset-rows";
+import { appendRows, nextSort } from "./use-dataset-rows";
 
 describe("checkFile", () => {
   it("accepts xlsx and csv", () => {
@@ -83,5 +83,15 @@ describe("undoBlockedReason", () => {
     expect(undoBlockedReason(base)).toBeNull();
     expect(undoBlockedReason({ ...base, undoneAt: "2026-01-02T00:00:00Z" })).toBe("Already undone");
     expect(undoBlockedReason({ ...base, kind: "import" })).not.toBeNull();
+  });
+});
+
+describe("appendRows (scrolling table)", () => {
+  const row = (id: string): DataRow => ({ id, position: 0, data: {}, updatedAt: "2026-01-01T00:00:00Z" });
+  it("adds a later chunk after the rows already shown", () => {
+    expect(appendRows([row("a"), row("b")], [row("c")]).map((r) => r.id)).toEqual(["a", "b", "c"]);
+  });
+  it("skips rows the table already has", () => {
+    expect(appendRows([row("a"), row("b")], [row("b"), row("c")]).map((r) => r.id)).toEqual(["a", "b", "c"]);
   });
 });

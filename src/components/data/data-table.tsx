@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, MessageSquare, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Loader2, MessageSquare, MoreHorizontal, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -30,11 +30,23 @@ type Props = {
   onCommitCell: (row: DataRow, column: Column, value: CellValue) => void;
   onDeleteRow: (row: DataRow) => void;
   onAskAboutRow: (row: DataRow) => void;
+  onAskAboutColumn: (column: Column) => void;
+  /** More rows exist on the server; the table asks for them as the reader nears the bottom. */
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onReachEnd?: () => void;
   onRenameColumn: (column: Column) => void;
   onChangeColumnType: (column: Column) => void;
 };
 
 type CellRef = { row: number; col: number };
+
+/** Width of the row-number column; the first data column sticks just to its right. */
+const SERIAL_WIDTH = "3rem";
+const serialStyle = { width: SERIAL_WIDTH, minWidth: SERIAL_WIDTH } as const;
+const afterSerial = { left: SERIAL_WIDTH } as const;
+/** Room for the "Ask AI" and "more" buttons at the end of each row. */
+const actionsStyle = { width: "5.5rem", minWidth: "5.5rem" } as const;
 
 export function DataTable({
   columns,
@@ -47,10 +59,16 @@ export function DataTable({
   onCommitCell,
   onDeleteRow,
   onAskAboutRow,
+  onAskAboutColumn,
+  hasMore = false,
+  loadingMore = false,
+  onReachEnd,
   onRenameColumn,
   onChangeColumnType,
 }: Props) {
   const tableRef = useRef<HTMLTableElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<CellRef>({ row: 0, col: 0 });
   const [editing, setEditing] = useState<{ rowId: string; colKey: string } | null>(null);
   // The rows can shrink (filters, deletes); keep one cell reachable with Tab.
@@ -70,6 +88,22 @@ export function DataTable({
     [focusCell],
   );
 
+  // Keep the sheet continuous: when the end of the loaded rows scrolls near view, ask for the next chunk.
+  // The observer is rebuilt after every chunk, so a tall screen keeps loading until it is filled.
+  useEffect(() => {
+    const end = endRef.current;
+    const root = scrollRef.current;
+    if (!end || !root || !hasMore || loadingMore || !onReachEnd) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onReachEnd();
+      },
+      { root, rootMargin: "0px 0px 400px 0px" },
+    );
+    observer.observe(end);
+    return () => observer.disconnect();
+  }, [hasMore, loadingMore, onReachEnd, rows.length]);
+
   function onGridKeyDown(event: React.KeyboardEvent<HTMLTableSectionElement>) {
     const cell = event.target;
     if (editing || !(cell instanceof HTMLElement) || cell.tagName !== "TD" || cell.dataset.row === undefined) return;
@@ -83,6 +117,7 @@ export function DataTable({
     };
     switch (event.key) {
       case "ArrowDown":
+        if (row >= lastRow && hasMore) onReachEnd?.();
         return move(row + 1, col);
       case "ArrowUp":
         return move(row - 1, col);
@@ -107,10 +142,18 @@ export function DataTable({
 
   return (
     <TooltipProvider delay={300}>
-      <div className="relative max-h-[70dvh] overflow-auto rounded-xl bg-card ring-1 ring-foreground/10" tabIndex={-1}>
+      <div ref={scrollRef} className="relative max-h-[70dvh] overflow-auto rounded-xl bg-card ring-1 ring-foreground/10" tabIndex={-1}>
         <table ref={tableRef} role="grid" aria-rowcount={rows.length + 1} className="w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
+              <th
+                scope="col"
+                style={serialStyle}
+                className="sticky left-0 top-0 z-30 border-b border-border bg-muted px-2 text-center text-xs font-medium text-muted-foreground"
+              >
+                <span aria-hidden="true">#</span>
+                <span className="sr-only">Row number</span>
+              </th>
               {columns.map((column, index) => (
                 <HeaderCell
                   key={column.key}
@@ -118,11 +161,12 @@ export function DataTable({
                   sticky={index === 0}
                   sort={sort}
                   onSort={onSort}
+                  onAsk={() => onAskAboutColumn(column)}
                   onRename={() => onRenameColumn(column)}
                   onChangeType={() => onChangeColumnType(column)}
                 />
               ))}
-              <th scope="col" className="sticky top-0 z-10 w-12 border-b border-border bg-muted px-2">
+              <th scope="col" style={actionsStyle} className="sticky top-0 z-10 border-b border-border bg-muted px-2">
                 <span className="sr-only">Row actions</span>
               </th>
             </tr>
@@ -131,8 +175,13 @@ export function DataTable({
             {initialLoading
               ? Array.from({ length: 8 }, (_, r) => (
                   <tr key={r}>
+                    <td style={serialStyle} className="sticky left-0 border-b border-border bg-card px-2" />
                     {columns.map((column, c) => (
-                      <td key={column.key} className={cn("border-b border-border px-3 py-3", c === 0 && "sticky left-0 bg-card")}>
+                      <td
+                        key={column.key}
+                        style={c === 0 ? afterSerial : undefined}
+                        className={cn("border-b border-border px-3 py-3", c === 0 && "sticky bg-card")}
+                      >
                         <Skeleton className="h-4 w-full max-w-40" />
                       </td>
                     ))}
@@ -143,12 +192,23 @@ export function DataTable({
                   const highlighted = highlightIds?.has(row.id) ?? false;
                   return (
                     <tr key={row.id} aria-rowindex={r + 2} className="group/row">
+                      <th
+                        scope="row"
+                        style={serialStyle}
+                        className={cn(
+                          "sticky left-0 z-[1] border-b border-border px-2 text-center text-xs font-normal tabular-nums text-muted-foreground",
+                          highlighted ? "bg-primary/10" : "bg-card group-hover/row:bg-muted",
+                        )}
+                      >
+                        {r + 1}
+                      </th>
                       {columns.map((column, c) => {
                         const isEditing = editing?.rowId === row.id && editing.colKey === column.key;
                         const value = row.data[column.key];
                         return (
                           <td
                             key={column.key}
+                            style={c === 0 ? afterSerial : undefined}
                             data-row={r}
                             data-col={c}
                             tabIndex={isEditing ? undefined : activeRow === r && activeCol === c ? 0 : -1}
@@ -160,7 +220,7 @@ export function DataTable({
                             className={cn(
                               "max-w-[22rem] cursor-text border-b border-border px-3 py-2.5 align-middle outline-none",
                               "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                              c === 0 && "sticky left-0 z-[1] font-medium",
+                              c === 0 && "sticky z-[1] font-medium",
                               highlighted ? "bg-primary/10" : "bg-card group-hover/row:bg-muted",
                               isNumericType(column.type) && "text-right tabular-nums",
                             )}
@@ -189,6 +249,7 @@ export function DataTable({
                       >
                         <RowMenu
                           tabbable={activeRow === r}
+                          showAsk={activeRow === r}
                           label={String(row.data[columns[0]?.key ?? ""] ?? `row ${r + 1}`)}
                           onDelete={() => onDeleteRow(row)}
                           onAsk={() => onAskAboutRow(row)}
@@ -199,6 +260,16 @@ export function DataTable({
                 })}
           </tbody>
         </table>
+        {hasMore ? (
+          <div ref={endRef} className="flex h-12 items-center justify-center gap-2 text-xs text-muted-foreground" aria-hidden={!loadingMore}>
+            {loadingMore ? (
+              <>
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+                Loading more rows…
+              </>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </TooltipProvider>
   );
@@ -241,6 +312,7 @@ function HeaderCell({
   sticky,
   sort,
   onSort,
+  onAsk,
   onRename,
   onChangeType,
 }: {
@@ -248,6 +320,7 @@ function HeaderCell({
   sticky: boolean;
   sort: SortState;
   onSort: (key: string) => void;
+  onAsk: () => void;
   onRename: () => void;
   onChangeType: () => void;
 }) {
@@ -258,10 +331,11 @@ function HeaderCell({
   return (
     <th
       scope="col"
+      style={sticky ? afterSerial : undefined}
       aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"}
       className={cn(
-        "sticky top-0 z-10 min-w-32 border-b border-border bg-muted px-1 py-1 text-left text-xs font-medium text-muted-foreground",
-        sticky && "left-0 z-20",
+        "sticky top-0 z-10 min-w-44 border-b border-border bg-muted px-1 py-1 text-left text-xs font-medium text-muted-foreground",
+        sticky && "z-20",
         numeric && "text-right",
       )}
     >
@@ -286,6 +360,22 @@ function HeaderCell({
           </TooltipTrigger>
           <TooltipContent side="bottom">{COLUMN_TYPE_LABELS[column.type]} column</TooltipContent>
         </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={onAsk}
+                aria-label={`Ask AI about the ${column.label} column`}
+                className="size-9 shrink-0 text-primary hover:bg-primary/10 hover:text-primary"
+              />
+            }
+          >
+            <Sparkles aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Ask AI about this column</TooltipContent>
+        </Tooltip>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -299,7 +389,11 @@ function HeaderCell({
           >
             <ChevronDown aria-hidden="true" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem className="min-h-9" onClick={onAsk}>
+              <MessageSquare aria-hidden="true" />
+              Ask AI about this column
+            </DropdownMenuItem>
             <DropdownMenuItem className="min-h-9" onClick={onRename}>
               <Pencil aria-hidden="true" />
               Rename column
@@ -318,39 +412,64 @@ function HeaderCell({
 function RowMenu({
   label,
   tabbable,
+  showAsk,
   onDelete,
   onAsk,
 }: {
   label: string;
   tabbable: boolean;
+  /** Keep the Ask AI button visible (the row being worked on); other rows reveal it on hover or focus. */
+  showAsk: boolean;
   onDelete: () => void;
   onAsk: () => void;
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            tabIndex={tabbable ? 0 : -1}
-            aria-label={`Actions for row ${label}`}
-            className="size-9 text-muted-foreground"
-          />
-        }
-      >
-        <MoreHorizontal aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem className="min-h-9" onClick={onAsk}>
-          <MessageSquare aria-hidden="true" />
-          Ask AI about this row
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" className="min-h-9" onClick={onDelete}>
-          <Trash2 aria-hidden="true" />
-          Delete row
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex items-center justify-end">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              tabIndex={tabbable ? 0 : -1}
+              onClick={onAsk}
+              aria-label={`Ask AI about row ${label}`}
+              className={cn(
+                "size-9 text-primary hover:bg-primary/10 hover:text-primary focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100",
+                showAsk ? "opacity-100" : "opacity-0",
+              )}
+            />
+          }
+        >
+          <Sparkles aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipContent side="left">Ask AI about this row</TooltipContent>
+      </Tooltip>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              tabIndex={tabbable ? 0 : -1}
+              aria-label={`More actions for row ${label}`}
+              className="size-9 text-muted-foreground"
+            />
+          }
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem className="min-h-9" onClick={onAsk}>
+            <MessageSquare aria-hidden="true" />
+            Ask AI about this row
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" className="min-h-9" onClick={onDelete}>
+            <Trash2 aria-hidden="true" />
+            Delete row
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }

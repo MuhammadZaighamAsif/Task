@@ -12,6 +12,8 @@ import {
   isComparePlan,
   parseIntent,
   renderQueryReply,
+  buildDescribeRowPrompt,
+  isFaithfulDescription,
   resolveIntent,
   sampleRowLine,
 } from "./data-copilot";
@@ -229,6 +231,14 @@ describe("query replies", () => {
       `Here are your overdue customers. ${describeQueryResult(rows)}`,
     );
     expect(renderQueryReply("", rows)).toBe(describeQueryResult(rows));
+  });
+
+  it("does not repeat the row count when exactly one row is shown in full", () => {
+    const one = { ...rows, total: 1, rows: makeRows(1) };
+    expect(renderQueryReply("Here is the row for that customer.", one)).toBe("Here is the row for that customer.");
+    expect(renderQueryReply("", one)).toBe("Found 1 row.");
+    expect(renderQueryReply("Here is the row for that customer. Found {total} row.", one)).toBe("Here is the row for that customer.");
+    expect(renderQueryReply("There are {total} unpaid invoices.", { ...one, total: 12, rows: makeRows(12) })).toBe("There are 12 unpaid invoices.");
   });
 });
 
@@ -455,5 +465,42 @@ describe("buildMultiReply", () => {
 
   it("works with only a change", () => {
     expect(buildMultiReply({ answered: 0, preview, dropped: 0, moreChanges: false })).toBe(buildActionReply(preview));
+  });
+});
+
+describe("describing a single row", () => {
+  const columns = [
+    { key: "name", label: "Name", type: "text" },
+    { key: "city", label: "City", type: "text" },
+    { key: "amount", label: "Amount", type: "currency" },
+    { key: "due", label: "Due date", type: "date" },
+    { key: "status", label: "Status", type: "text" },
+  ] as const;
+  const row = { name: "Imran Butt", city: "Lahore", amount: 4500, due: "2027-01-07", status: "Paid" };
+
+  it("sends only the one row, with labels, and marks empty values", () => {
+    const { system, turns } = buildDescribeRowPrompt({ question: "Tell me about Imran Butt", datasetName: "Customers", columns, row: { ...row, city: null } });
+    expect(turns).toHaveLength(1);
+    expect(turns[0].text).toContain("- Name: Imran Butt");
+    expect(turns[0].text).toContain("- City: (empty)");
+    expect(system).toContain("Use ONLY the values given");
+    expect(system).toContain("Never guess a person's gender");
+  });
+
+  it("shows amounts and dates the way people read them", () => {
+    const { turns } = buildDescribeRowPrompt({ question: "About Imran", datasetName: "Customers", columns, row });
+    expect(turns[0].text).toContain("- Amount: 4,500.00");
+    expect(turns[0].text).toContain("- Due date: Jan 7, 2027");
+  });
+
+  it("accepts a description whose numbers all come from the row", () => {
+    expect(isFaithfulDescription("Imran Butt is a customer in Lahore with a 4,500.00 invoice due Jan 7, 2027. It is paid.", row, columns)).toBe(true);
+    expect(isFaithfulDescription("Imran Butt is in Lahore and has paid.", row, columns)).toBe(true);
+  });
+
+  it("rejects invented numbers and unusable lengths", () => {
+    expect(isFaithfulDescription("Imran Butt owes 9,999 and is in Lahore.", row, columns)).toBe(false);
+    expect(isFaithfulDescription("ok", row, columns)).toBe(false);
+    expect(isFaithfulDescription("x".repeat(701), row, columns)).toBe(false);
   });
 });

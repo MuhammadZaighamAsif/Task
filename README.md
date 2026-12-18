@@ -172,7 +172,7 @@ Honest list of what this version does not do, and what to do before a real launc
 
 - **Up to 3 questions and one change per message.** Anything beyond that is left for the next message, and the assistant says so.
 - **No formulas are kept** (values are imported); imports are limited to 5 MB and 20,000 rows. Google Sheets import reads one tab per link.
-- **Gemini free tier:** Google may use free-tier prompts to improve its products. For real customer data use a paid key and review Google's data terms. Only column names, row counts and up to 15 sample rows are sent, never the full dataset.
+- **Gemini free tier:** Google may use free-tier prompts to improve its products. For real customer data use a paid key and review Google's data terms. Only column names, row counts and up to 15 sample rows are sent (plus the one matching row when a question is about a single record, so it can be described in words), never the full dataset.
 - **Email confirmation is on** and anonymous sign-ins are off. Supabase's built-in email sender is heavily rate-limited (a few messages an hour), so configure custom SMTP (Resend, Postmark, SES) before real users sign up.
 - **Content-Security-Policy is report-only** by default (`CSP_ENFORCE=true` turns it on). Check the browser console for violations on every page before enforcing; the other security headers are always set.
 - **`npm audit`** reports advisories in ExcelJS's sub-dependencies (zip handling). They sit in code paths this app does not use (uploads are read in memory, never extracted to disk), so they are not exploitable here. Re-check when ExcelJS releases an update.

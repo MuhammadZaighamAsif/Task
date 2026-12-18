@@ -3,11 +3,12 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Link2, Upload } from "lucide-react";
+import { AlertCircle, Link2, Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/dashboard/page-header";
 import type { Plan } from "@/lib/plans";
 import type { DatasetSummary } from "@/lib/data/types";
+import { BlankSheetDialog } from "./blank-sheet-dialog";
 import { DatasetList } from "./dataset-list";
 import { GoogleSheetsDialog } from "./google-sheets-dialog";
 import { usageSentence } from "./plan-usage";
@@ -32,6 +33,7 @@ export function DataHome({
   const [datasets, setDatasets] = useState(initialDatasets);
   const fileInput = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [blankOpen, setBlankOpen] = useState(false);
   // A multi-sheet import refreshes the page with new server data; take it in.
   const [seen, setSeen] = useState(initialDatasets);
   if (seen !== initialDatasets) {
@@ -39,7 +41,7 @@ export function DataHome({
     setDatasets(initialDatasets);
   }
   const atLimit = datasets.length >= datasetLimit;
-  const { state, error, busy, uploadFile, importFromLink, reportProblem, startSample, upgradeElement, pickerElement } = useDatasetCreation({
+  const { state, error, busy, uploadFile, importFromLink, reportProblem, startSample, startBlank, upgradeElement, pickerElement } = useDatasetCreation({
     returnTo: "/dashboard/data",
     atDatasetLimit: atLimit,
   });
@@ -56,6 +58,10 @@ export function DataHome({
         description="Your spreadsheets, as clean tables you can search, edit and ask questions about."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button size="lg" variant="outline" onClick={() => setBlankOpen(true)} disabled={busy} className="h-11 gap-2 sm:h-9">
+              <Plus aria-hidden="true" />
+              New blank sheet
+            </Button>
             <Button size="lg" variant="outline" onClick={() => setLinkOpen(true)} disabled={busy} className="h-11 gap-2 sm:h-9">
               <Link2 aria-hidden="true" />
               Import from Google Sheets
@@ -117,9 +123,10 @@ export function DataHome({
         </>
       )}
 
-      {empty || !atLimit ? <SampleCards state={state} disabled={busy} onPick={(id) => void startSample(id)} /> : null}
+      {empty || !atLimit ? <SampleCards state={state} disabled={busy} onPick={(id) => void startSample(id)} onBlank={() => setBlankOpen(true)} /> : null}
       {upgradeElement}
       {pickerElement}
+      <BlankSheetDialog open={blankOpen} onOpenChange={setBlankOpen} onCreate={startBlank} />
       <GoogleSheetsDialog open={linkOpen} onOpenChange={setLinkOpen} onImport={importFromLink} />
     </div>
   );

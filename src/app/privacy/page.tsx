@@ -27,7 +27,7 @@ export default function PrivacyPage() {
           When you ask the assistant something, we send Google Gemini the name of the sheet, its column names and
           types, its row count, up to 15 sample rows (long cells are shortened), and your question together with
           the recent messages of that conversation. If you choose to compare other sheets, up to 5 sample rows from
-          each of up to 2 of them are included too. The assistant never receives the whole sheet. It only plans
+          each of up to 2 of them are included too. When a question matches exactly one row, that one row is also sent so the assistant can describe it in words. The assistant never receives the whole sheet. It only plans
           what to compute or change: the numbers are calculated by our own code, and nothing is changed until you
           confirm a preview.
         </p>

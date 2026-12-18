@@ -215,7 +215,7 @@ export type HealthReport = {
 };
 
 /** Rows per page in the table (shared so the server can pre-load exactly the first page). */
-export const TABLE_PAGE_SIZE = 50;
+export const TABLE_PAGE_SIZE = 100;
 
 // ---------------------------------------------------------------------------
 // Cross-component browser events (copilot ⇄ manage screen)

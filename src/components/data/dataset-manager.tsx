@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   AlertCircle,
   ChevronLeft,
-  ChevronRight,
   Download,
   History,
   Loader2,
@@ -63,7 +62,7 @@ import { DataTable } from "./data-table";
 import { EditableName } from "./editable-name";
 import { notifyDatasetChanged, onDatasetChanged, openCopilot } from "./events";
 import { FilterChips, FilterSheet } from "./filter-sheet";
-import { formatRange, pluralize } from "./format";
+import { pluralize } from "./format";
 import { HealthSheet } from "./health-sheet";
 import { HistorySheet } from "./history-sheet";
 import { usePublishPageTitle } from "@/components/dashboard/page-title";
@@ -323,6 +322,10 @@ export function DatasetManager({
     openCopilot(first && value !== null && value !== undefined ? `Tell me about the row where ${first.label} is "${String(value)}"` : undefined);
   }
 
+  function askAboutColumn(column: Column) {
+    openCopilot(`What is the "${column.label}" column for, and what does it contain? Explain it in easy words.`);
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-4 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
@@ -469,40 +472,33 @@ export function DatasetManager({
           onCommitCell={(row, column, value) => void commitCell(row, column, value)}
           onDeleteRow={(row) => void deleteRow(row)}
           onAskAboutRow={askAboutRow}
+          onAskAboutColumn={askAboutColumn}
+          hasMore={!flagged && table.hasMore}
+          loadingMore={table.loadingMore}
+          onReachEnd={table.loadMore}
           onRenameColumn={(column) => setColumnDialog({ column, mode: "rename" })}
           onChangeColumnType={(column) => setColumnDialog({ column, mode: "type" })}
         />
       )}
 
       {!flagged && !noRowsAtAll && !noMatches ? (
-        <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
-            {table.initialLoading ? "Loading rows…" : formatRange(table.page, table.pageSize, table.total)}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground tabular-nums" aria-live="polite">
+          <p>
+            {table.initialLoading
+              ? "Loading rows…"
+              : table.hasMore
+                ? `Showing ${table.rows.length.toLocaleString("en-US")} of ${pluralize(table.total, "row")}. Scroll for more.`
+                : pluralize(table.total, "row")}
           </p>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => table.setPage(table.page - 1)}
-              disabled={table.page <= 1 || table.initialLoading}
-              className="h-11 gap-1 sm:h-9"
-            >
-              <ChevronLeft aria-hidden="true" />
-              Previous
-            </Button>
-            <span className="min-w-20 text-center text-sm text-muted-foreground tabular-nums">
-              Page {table.page} of {table.pages}
-            </span>
-            <Button
-              variant="outline"
-              onClick={() => table.setPage(table.page + 1)}
-              disabled={table.page >= table.pages || table.initialLoading}
-              className="h-11 gap-1 sm:h-9"
-            >
-              Next
-              <ChevronRight aria-hidden="true" />
-            </Button>
-          </div>
-        </nav>
+          {table.loadMoreError ? (
+            <p className="flex items-center gap-2 text-destructive">
+              {table.loadMoreError}
+              <Button variant="outline" size="sm" onClick={table.loadMore} className="h-9">
+                Try again
+              </Button>
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       <AddRowSheet open={addOpen} onOpenChange={setAddOpen} columns={columns} onSubmit={addRow} />
