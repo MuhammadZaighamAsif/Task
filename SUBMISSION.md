@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Live product** | _add the deployed URL_ |
-| **Code** | _add the repository URL_ (see `README.md` to run it locally) |
+| **Live product** | https://sheetpilot-three.vercel.app |
+| **Code** | https://github.com/MuhammadZaighamAsif/Task (see `README.md` to run it locally) |
 | **Walkthrough (Loom)** | _add the public Loom link_ (script at the bottom) |
 
 ---
@@ -26,7 +26,7 @@
 
 1. **Landing page:** the promise in one line, a realistic product mock, "Get started free". No card.
 2. **Sign up:** email and password, straight into the app.
-3. **My data:** one big drop zone, plus *Try a sample* cards, so a user with no file at hand still reaches value in under a minute.
+3. **My data:** one big drop zone, plus six ready-made sample sheets and a *Blank sheet* option (name it, pick your own columns, type straight into the empty row), so a user with no file at hand still reaches value in under a minute.
 4. **Upload:** the file is read and understood automatically (columns, types, currency, dates), and the table opens.
 5. **The moment of value:** the user clicks the floating assistant and asks *"What is the total of all Unpaid invoices?"* and gets an exact, labelled number in seconds. Then *"Standardise the Status column"* shows **"3 rows will change"** with the exact before and after. **Confirm** applies it; **Undo** restores it.
 6. **The upgrade moment:** limits show up where the user is working, not on a pricing page. A second spreadsheet, a file over 500 rows, or a day's AI messages hitting the cap opens an upgrade dialog that names the limit that was hit.
