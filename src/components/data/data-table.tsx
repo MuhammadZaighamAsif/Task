@@ -11,9 +11,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import type { CellValue, Column, DataRow } from "@/lib/data/types";
+import { toast } from "sonner";
+import type { CellValue, Column, DataRow, RowData } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
 import { CellEditor, type CellMove } from "./cell-editor";
+import { clampRange, inRange, isSingleCell, makeRange, rangeCellCount } from "./cell-range";
+import { parseClipboardText, toClipboardText } from "./clipboard";
+import { planPaste, rangeToGrid } from "./paste-plan";
 import { COLUMN_TYPE_ICONS } from "./column-icons";
 import { cellHref, COLUMN_TYPE_LABELS, formatCell, isNumericType } from "./format";
 import type { SortState } from "./use-dataset-rows";
@@ -34,6 +38,10 @@ type Props = {
   /** Cells with an edit that is not saved yet, as "rowId:columnKey". */
   draftCells?: ReadonlySet<string>;
   onCommitCell: (row: DataRow, column: Column, value: CellValue) => void;
+  /** Several cells at once (a paste, a cleared range). The sheet records them as one undo step. */
+  onApplyCells?: (edits: { row: DataRow; column: Column; value: CellValue }[]) => void;
+  /** Rows pasted below the last one. */
+  onAddRows?: (rows: RowData[]) => void;
   onDeleteRow: (row: DataRow) => void;
   onAskAboutRow: (row: DataRow) => void;
   onAskAboutColumn: (column: Column) => void;
@@ -87,6 +95,8 @@ export function DataTable({
   highlightIds,
   draftCells,
   onCommitCell,
+  onApplyCells,
+  onAddRows,
   onDeleteRow,
   onAskAboutRow,
   onAskAboutColumn,
@@ -107,16 +117,44 @@ export function DataTable({
   const scrollRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<CellRef>({ row: 0, col: 0 });
+  // The other corner of the selected block. It follows the active cell unless Shift or a drag is extending the block.
+  const [anchor, setAnchor] = useState<CellRef>({ row: 0, col: 0 });
+  const keepAnchor = useRef(false);
+  const dragging = useRef(false);
+  // A finger tap edits straight away (there is no double-click on a phone); a mouse click only selects.
+  const lastPointer = useRef<string>("mouse");
   const [editing, setEditing] = useState<{ rowId: string; colKey: string; seed?: string } | null>(null);
   // The rows can shrink (filters, deletes); keep one cell reachable with Tab.
   const showNewRow = canAddRow && !initialLoading && onAddRow !== undefined;
   const rowCount = rows.length + (showNewRow ? 1 : 0);
   const activeRow = Math.min(active.row, Math.max(0, rowCount - 1));
   const activeCol = Math.min(active.col, Math.max(0, columns.length - 1));
+  // The block of cells that copy, cut, paste and Delete act on (just the active cell when nothing is dragged out).
+  const range = clampRange(makeRange(anchor, { row: activeRow, col: activeCol }), Math.max(0, rowCount - 1), Math.max(0, columns.length - 1));
+  const multi = !isSingleCell(range);
 
   const focusCell = useCallback((row: number, col: number) => {
     const target = tableRef.current?.querySelector<HTMLElement>(`td[data-row="${row}"][data-col="${col}"]`);
     target?.focus();
+  }, []);
+
+  /** Move the cursor and stretch the selected block to it, keeping the anchor where it was. */
+  const extendTo = useCallback(
+    (row: number, col: number) => {
+      keepAnchor.current = true;
+      focusCell(row, col);
+      keepAnchor.current = false;
+    },
+    [focusCell],
+  );
+
+  // A drag ends wherever the mouse is let go.
+  useEffect(() => {
+    const stop = () => {
+      dragging.current = false;
+    };
+    window.addEventListener("mouseup", stop);
+    return () => window.removeEventListener("mouseup", stop);
   }, []);
 
   const stopEditing = useCallback(
@@ -159,36 +197,54 @@ export function DataTable({
     const col = Number(cell.dataset.col);
     const lastRow = rowCount - 1;
     const lastCol = columns.length - 1;
+    const shift = event.shiftKey;
+    const jump = event.ctrlKey || event.metaKey;
+    // Shift stretches the block from where the cursor is; a plain move picks one cell.
+    const from = shift ? { row: activeRow, col: activeCol } : { row, col };
     const move = (r: number, c: number) => {
       event.preventDefault();
-      focusCell(Math.max(0, Math.min(lastRow, r)), Math.max(0, Math.min(lastCol, c)));
+      const nr = Math.max(0, Math.min(lastRow, r));
+      const nc = Math.max(0, Math.min(lastCol, c));
+      if (shift) extendTo(nr, nc);
+      else focusCell(nr, nc);
     };
+    // Ctrl and Shift combinations that are not moves (copy, cut and paste come as their own events).
+    if (jump && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      // The whole loaded table; the "type to add a row" line is not part of it.
+      setAnchor({ row: 0, col: 0 });
+      setActive({ row: Math.max(0, rows.length - 1), col: lastCol });
+      return;
+    }
+    if (jump && !["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
     switch (event.key) {
       case "ArrowDown":
-        if (row >= lastRow && hasMore) onReachEnd?.();
-        return move(row + 1, col);
+        if (from.row >= lastRow && hasMore) onReachEnd?.();
+        return move(jump ? lastRow : from.row + 1, from.col);
       case "ArrowUp":
-        return move(row - 1, col);
+        return move(jump ? 0 : from.row - 1, from.col);
       case "ArrowRight":
-        return move(row, col + 1);
+        return move(from.row, jump ? lastCol : from.col + 1);
       case "ArrowLeft":
-        return move(row, col - 1);
+        return move(from.row, jump ? 0 : from.col - 1);
       case "Home":
-        return move(row, 0);
+        return move(jump ? 0 : from.row, 0);
       case "End":
-        return move(row, lastCol);
+        return move(jump ? lastRow : from.row, lastCol);
       case "Delete":
       case "Backspace": {
-        // Delete or Backspace on a selected cell empties it (Undo is in the toast and History).
+        // Delete or Backspace empties the selected cell, or every cell of the selected block (Undo is in the toast and History).
         event.preventDefault();
-        const target = rows[row];
-        const column = columns[col];
-        if (column && target && (target.data[column.key] ?? null) !== null) onCommitCell(target, column, null);
+        clearRange();
         return;
       }
       case "Escape":
-        // Leave the cell so the single-key shortcuts (F, N, /, …) work again.
+        // First Escape shrinks a block back to one cell; the next leaves the cell so the single-key shortcuts (F, N, /, …) work again.
         event.preventDefault();
+        if (multi) {
+          setAnchor({ row: activeRow, col: activeCol });
+          return;
+        }
         cell.blur();
         scrollRef.current?.focus();
         return;
@@ -204,6 +260,73 @@ export function DataTable({
     }
   }
 
+  /** Empty every cell of the selected block that holds something. One undo step. */
+  function clearRange() {
+    const edits: { row: DataRow; column: Column; value: CellValue }[] = [];
+    for (let r = range.r1; r <= Math.min(range.r2, rows.length - 1); r += 1) {
+      for (let c = range.c1; c <= range.c2; c += 1) {
+        const column = columns[c];
+        if (column && (rows[r].data[column.key] ?? null) !== null) edits.push({ row: rows[r], column, value: null });
+      }
+    }
+    if (edits.length === 0) return;
+    if (onApplyCells) onApplyCells(edits);
+    else for (const edit of edits) onCommitCell(edit.row, edit.column, edit.value);
+  }
+
+  /** Text boxes inside the table (a cell being edited) keep the browser's own copy and paste. */
+  function ownsClipboard(event: React.ClipboardEvent): boolean {
+    if (editing) return false;
+    const target = event.target;
+    return target instanceof HTMLElement && target.tagName === "TD" && target.dataset.row !== undefined;
+  }
+
+  function onGridCopy(event: React.ClipboardEvent<HTMLTableSectionElement>, cut: boolean) {
+    if (!ownsClipboard(event)) return;
+    const grid = rangeToGrid(range, rows, columns);
+    if (grid.length === 0) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", toClipboardText(grid));
+    const cells = rangeCellCount({ ...range, r2: Math.min(range.r2, rows.length - 1) });
+    if (cut) clearRange();
+    toast(`${cut ? "Cut" : "Copied"} ${cells === 1 ? "1 cell" : `${cells.toLocaleString("en-US")} cells`}${cut ? " (press Ctrl+V to paste)" : ""}`, { duration: 1800 });
+  }
+
+  function onGridPaste(event: React.ClipboardEvent<HTMLTableSectionElement>) {
+    if (!ownsClipboard(event)) return;
+    const text = event.clipboardData.getData("text/plain");
+    if (text === "") return;
+    event.preventDefault();
+    const grid = parseClipboardText(text);
+    const plan = planPaste({ grid, selection: range, rows, columns, canAddRows: showNewRow && onAddRows !== undefined });
+    if (plan.cells === 0 && plan.skipped === 0) {
+      toast.info(plan.clipped ? "Nothing was pasted: it falls outside the sheet." : "Nothing to paste.");
+      return;
+    }
+    const edits = plan.edits.map((e) => ({ row: rows[e.rowIndex], column: e.column, value: e.value }));
+    if (edits.length > 0) {
+      if (onApplyCells) onApplyCells(edits);
+      else for (const edit of edits) onCommitCell(edit.row, edit.column, edit.value);
+    }
+    if (plan.newRows.length > 0) onAddRows?.(plan.newRows);
+
+    // Select what was pasted (as far as it is on screen).
+    const width = Math.max(...grid.map((line) => line.length));
+    const single = grid.length === 1 && width === 1;
+    if (!(single && multi)) {
+      const end = clampRange({ r1: 0, c1: 0, r2: range.r1 + grid.length - 1, c2: range.c1 + width - 1 }, Math.max(0, rowCount - 1), Math.max(0, columns.length - 1));
+      setAnchor({ row: range.r1, col: range.c1 });
+      setActive({ row: end.r2, col: end.c2 });
+    }
+
+    const notes: string[] = [];
+    if (plan.skipped > 0) notes.push(`${plan.skipped.toLocaleString("en-US")} ${plan.skipped === 1 ? "value didn't" : "values didn't"} fit their column and ${plan.skipped === 1 ? "was" : "were"} skipped`);
+    if (plan.clipped) notes.push("part of it fell outside the sheet");
+    const done = `Pasted ${plan.cells.toLocaleString("en-US")} ${plan.cells === 1 ? "cell" : "cells"}`;
+    const saveNote = edits.length > 0 ? " Press Ctrl+S to save, or Ctrl+Z to undo." : "";
+    (notes.length > 0 ? toast.warning : toast.success)(`${done}.${notes.length > 0 ? ` ${notes.join("; ")}.` : ""}${saveNote}`, { duration: 6000 });
+  }
+
   /** Typing on a focused cell starts an edit that replaces what was there. */
   function onGridKeyPress(event: React.KeyboardEvent<HTMLTableSectionElement>) {
     const cell = event.target;
@@ -216,6 +339,38 @@ export function DataTable({
     if (target) setEditing({ rowId: target.id, colKey: column.key, seed: event.key });
     else if (showNewRow && row === rows.length) setEditing({ rowId: NEW_ROW, colKey: column.key, seed: event.key });
     event.preventDefault();
+  }
+
+  /** Selection by mouse, like Google Sheets: click selects, drag or Shift+click picks a block, double-click edits. */
+  function cellEvents(r: number, c: number, isEditing: boolean, startEdit: () => void) {
+    return {
+      onFocus: () => {
+        setActive({ row: r, col: c });
+        if (!keepAnchor.current) setAnchor({ row: r, col: c });
+      },
+      onPointerDown: (event: React.PointerEvent) => {
+        lastPointer.current = event.pointerType;
+      },
+      onMouseDown: (event: React.MouseEvent) => {
+        if (isEditing || event.button !== 0) return;
+        if (event.shiftKey) {
+          event.preventDefault();
+          extendTo(r, c);
+          return;
+        }
+        setAnchor({ row: r, col: c });
+        dragging.current = true;
+      },
+      onMouseEnter: () => {
+        if (dragging.current && !isEditing) extendTo(r, c);
+      },
+      onClick: () => {
+        if (!isEditing && lastPointer.current === "touch") startEdit();
+      },
+      onDoubleClick: () => {
+        if (!isEditing) startEdit();
+      },
+    };
   }
 
   const lineR = gridlines ? "border-r" : "";
@@ -280,7 +435,7 @@ export function DataTable({
               </th>
             </tr>
           </thead>
-          <tbody onKeyDown={(event) => { onGridKeyDown(event); if (!event.defaultPrevented) onGridKeyPress(event); }} className={cn("transition-opacity", dim && "opacity-60")} aria-busy={dim || undefined}>
+          <tbody onKeyDown={(event) => { onGridKeyDown(event); if (!event.defaultPrevented) onGridKeyPress(event); }} onCopy={(event) => onGridCopy(event, false)} onCut={(event) => onGridCopy(event, true)} onPaste={onGridPaste} className={cn("transition-opacity", dim && "opacity-60")} aria-busy={dim || undefined}>
             {initialLoading
               ? Array.from({ length: 8 }, (_, r) => (
                   <tr key={r}>
@@ -323,19 +478,19 @@ export function DataTable({
                             data-row={r}
                             data-col={c}
                             tabIndex={isEditing ? undefined : activeRow === r && activeCol === c ? 0 : -1}
-                            onFocus={() => setActive({ row: r, col: c })}
-                            onClick={() => {
-                              if (!isEditing) setEditing({ rowId: row.id, colKey: column.key });
-                            }}
-                            aria-label={isEditing ? undefined : `${column.label}: ${formatCell(value, column.type, column.currency) || "empty"}${draftCells?.has(`${row.id}:${column.key}`) ? ", not saved yet" : ""}. Press Enter to edit.`}
+                            {...cellEvents(r, c, isEditing, () => setEditing({ rowId: row.id, colKey: column.key }))}
+                            aria-selected={multi && inRange(range, r, c) ? true : undefined}
+                            aria-label={isEditing ? undefined : `${column.label}: ${formatCell(value, column.type, column.currency) || "empty"}${draftCells?.has(`${row.id}:${column.key}`) ? ", not saved yet" : ""}. Double-click or press Enter to edit.`}
                             className={cn(
-                              "max-w-[22rem] cursor-text border-b border-border px-3 align-middle outline-none",
+                              "max-w-[22rem] cursor-cell border-b border-border px-3 align-middle outline-none",
+                              !isEditing && "select-none",
                               lineR,
                               isEditing ? "py-[0.1875rem]" : "py-2.5",
                               "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                               c === 0 && "sticky z-[1] font-medium",
                               highlighted ? "bg-primary/10" : "bg-card group-hover/row:bg-muted",
                               draftCells?.has(`${row.id}:${column.key}`) && "bg-primary/15 shadow-[inset_3px_0_0_var(--color-primary)] group-hover/row:bg-primary/20",
+                              multi && inRange(range, r, c) && "bg-primary/20 group-hover/row:bg-primary/25",
                               isNumericType(column.type) && "text-right tabular-nums",
                             )}
                           >
@@ -402,13 +557,13 @@ export function DataTable({
                       data-row={r}
                       data-col={c}
                       tabIndex={isEditing ? undefined : activeRow === r && activeCol === c ? 0 : -1}
-                      onFocus={() => setActive({ row: r, col: c })}
-                      onClick={() => {
-                        if (!isEditing) setEditing({ rowId: NEW_ROW, colKey: column.key });
-                      }}
+                      {...cellEvents(r, c, isEditing, () => setEditing({ rowId: NEW_ROW, colKey: column.key }))}
+                      aria-selected={multi && inRange(range, r, c) ? true : undefined}
                       aria-label={isEditing ? undefined : `New row, ${column.label}. Press Enter to type and add a row.`}
                       className={cn(
-                        "max-w-[22rem] cursor-text border-b border-border bg-card px-3 align-middle outline-none group-hover/row:bg-muted",
+                        "max-w-[22rem] cursor-cell border-b border-border bg-card px-3 align-middle outline-none group-hover/row:bg-muted",
+                        !isEditing && "select-none",
+                        multi && inRange(range, r, c) && "bg-primary/20 group-hover/row:bg-primary/25",
                         lineR,
                         isEditing ? "py-[0.1875rem]" : "py-2.5",
                         "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

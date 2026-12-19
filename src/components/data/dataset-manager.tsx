@@ -24,7 +24,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { overlayIsOpen, SHORTCUT_KEYS, useSheetShortcuts } from "./sheet-shortcuts";
-import { EMPTY_DRAFTS, draftCellKeys, draftCount, dropColumn, dropRows, stageDraft, undoDraft, type DraftState } from "./draft-edits";
+import { EMPTY_DRAFTS, draftCellKeys, draftCount, dropColumn, dropRows, redoDraft, stageDraft, stageDrafts, undoDraft, type DraftState } from "./draft-edits";
 import { Kbd, ShortcutsDialog } from "./shortcuts-dialog";
 import { UnsavedBar } from "./unsaved-bar";
 import { Button } from "@/components/ui/button";
@@ -237,6 +237,17 @@ export function DatasetManager({
     changeDrafts((state) => stageDraft(state, row.id, column.key, saved, value));
   }
 
+  /** Several cells at once (a paste, a cleared block): one undo step. */
+  function applyCells(edits: { row: DataRow; column: Column; value: CellValue }[]) {
+    const source = new Map((flagged ? flagged.rows : table.rows).map((r) => [r.id, r]));
+    changeDrafts((state) =>
+      stageDrafts(
+        state,
+        edits.map((e) => ({ rowId: e.row.id, colKey: e.column.key, saved: source.get(e.row.id)?.data[e.column.key] ?? null, value: e.value })),
+      ),
+    );
+  }
+
   async function undoMany(changeIds: string[]) {
     try {
       for (const changeId of [...changeIds].reverse()) await undoChange(id, changeId);
@@ -306,6 +317,17 @@ export function DatasetManager({
           active.blur(); // commits the cell being typed in
           window.setTimeout(() => void saveDrafts(), 60);
         } else void saveDrafts();
+        return;
+      }
+      // Ctrl+Y or Ctrl+Shift+Z brings back an edit that was undone.
+      if ((key === "y" && !event.shiftKey) || (key === "z" && event.shiftKey)) {
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
+        if (overlayIsOpen()) return;
+        if (draftsRef.current.redo.length > 0) {
+          event.preventDefault();
+          changeDrafts(redoDraft);
+        }
         return;
       }
       if (key === "z" && !event.shiftKey) {
@@ -385,6 +407,18 @@ export function DatasetManager({
     } catch (failure) {
       if (showLimit(failure)) return "You've reached the row limit for your plan.";
       return errorMessage(failure);
+    }
+  }
+
+  /** Rows pasted below the last one are added in one step, so a single Undo takes them all back. */
+  async function addRowsFromPaste(rows: RowData[]) {
+    try {
+      const result = await applyAction(id, { kind: "insert", rows });
+      toastWithUndo(`${pluralize(rows.length, "row")} added`, result.changeId);
+      afterOwnWrite();
+    } catch (failure) {
+      if (showLimit(failure)) toast.error("You've reached the row limit for your plan, so the new rows weren't added.");
+      else toast.error(`${errorMessage(failure)} The new rows weren't added.`);
     }
   }
 
@@ -810,6 +844,8 @@ export function DatasetManager({
           dim={!flagged && table.loading && !table.initialLoading}
           highlightIds={flaggedIds}
           onCommitCell={stageCell}
+          onApplyCells={applyCells}
+          onAddRows={(rows) => void addRowsFromPaste(rows)}
           draftCells={draftCells}
           onDeleteRow={(row) => void deleteRow(row)}
           onAskAboutRow={askAboutRow}
