@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   ArrowUp,
   ChevronDown,
+  ChevronRight,
   ChevronsUpDown,
   ClipboardPaste,
   Copy,
@@ -93,6 +94,10 @@ type CellRef = { row: number; col: number };
 /** Stands in for a row id while the empty "new row" at the bottom is being typed into. */
 const NEW_ROW = "__new__";
 
+/** Smallest height the table is squeezed to on a short screen, and the room kept under it for the row count line. */
+const FIT_MIN_HEIGHT = 416;
+const FIT_BOTTOM_SPACE = 72;
+
 /** Width of the row-number column; the first data column sticks just to its right. */
 const SERIAL_WIDTH = "3rem";
 const serialStyle = { width: SERIAL_WIDTH, minWidth: SERIAL_WIDTH } as const;
@@ -144,6 +149,9 @@ export function DataTable({
   const [active, setActive] = useState<CellRef>({ row: 0, col: 0 });
   // The other corner of the selected block. It follows the active cell unless Shift or a drag is extending the block.
   const [anchor, setAnchor] = useState<CellRef>({ row: 0, col: 0 });
+  // Columns hidden past the right edge, and the height that lets the whole table (and its scrollbar) fit the screen.
+  const [moreRight, setMoreRight] = useState<{ offset: number } | null>(null);
+  const [fitHeight, setFitHeight] = useState<number | null>(null);
   // The right-click menu: whether it is open, and the cell it was opened on.
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuCell, setMenuCell] = useState<CellRef>({ row: 0, col: 0 });
@@ -192,6 +200,53 @@ export function DataTable({
     },
     [focusCell],
   );
+
+  // Show that there is more to the right. The horizontal scrollbar sits at the bottom of the table, which can be
+  // below the fold, so a fade and an arrow at the edge say "more columns" without scrolling the page first.
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const update = () => {
+      const more = box.scrollLeft + box.clientWidth < box.scrollWidth - 2;
+      // The row buttons are pinned to the right edge (left of the vertical scrollbar, if there is one); the cue sits just left of them.
+      const pinned = (box.querySelector<HTMLElement>("th.sheet-actions-col")?.getBoundingClientRect().width ?? 0) + (box.offsetWidth - box.clientWidth);
+      setMoreRight((current) => (more ? (current?.offset === pinned ? current : { offset: pinned }) : null));
+    };
+    update();
+    box.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(box);
+    if (tableRef.current) observer.observe(tableRef.current);
+    return () => {
+      box.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, []);
+
+  // Size the table to the space left on the screen, so its bottom edge, with the horizontal scrollbar, is in view
+  // without scrolling the page. (Full screen mode already fills the window.)
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box || tall) return;
+    let frame = 0;
+    const measure = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        const top = box.getBoundingClientRect().top + window.scrollY;
+        // Leave room under the table for the row count line.
+        setFitHeight(Math.max(FIT_MIN_HEIGHT, Math.round(window.innerHeight - top - FIT_BOTTOM_SPACE)));
+      });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", measure);
+      observer.disconnect();
+    };
+  }, [tall]);
 
   // Keep the sheet continuous: when the end of the loaded rows scrolls near view, ask for the next chunk.
   // The observer is rebuilt after every chunk, so a tall screen keeps loading until it is filled.
@@ -568,10 +623,12 @@ export function DataTable({
   return (
     <TooltipProvider delay={300}>
       <ContextMenu onOpenChange={setMenuOpen}>
-      <ContextMenuTrigger ref={scrollRef} onContextMenu={onCellContextMenu} className={cn(
-          "relative overflow-auto rounded-xl bg-card ring-1 ring-foreground/10",
+      <div className={cn("relative flex flex-col", tall && "min-h-0")}>
+      <ContextMenuTrigger ref={scrollRef} onContextMenu={onCellContextMenu} style={!tall && fitHeight !== null ? { maxHeight: fitHeight } : undefined} className={cn(
+          "relative min-h-0 overflow-auto rounded-xl bg-card ring-1 ring-foreground/10",
           // Full screen: the page is a flex column, so the table takes whatever height is left and scrolls inside it.
-          tall ? "min-h-0" : "max-h-[max(26rem,calc(100dvh-13rem))]",
+          // Otherwise the height is measured (above); this is what shows before that.
+          !tall && "max-h-[max(26rem,calc(100dvh-13rem))]",
         )} tabIndex={-1}>
         <table ref={tableRef} role="grid" aria-rowcount={rowCount + 1} className="w-full border-separate border-spacing-0 text-sm">
           <thead>
@@ -789,6 +846,22 @@ export function DataTable({
           </div>
         ) : null}
       </ContextMenuTrigger>
+      {moreRight ? (
+        <div aria-hidden="true" style={{ right: moreRight.offset }} className="pointer-events-none absolute inset-y-px w-14 rounded-r-xl bg-linear-to-l from-card via-card/70 to-transparent">
+          <div className="sticky top-[40vh] flex justify-end pr-1.5">
+            <button
+              type="button"
+              tabIndex={-1}
+              title="More columns to the right"
+              onClick={() => scrollRef.current?.scrollBy({ left: Math.max(240, (scrollRef.current?.clientWidth ?? 0) * 0.7), behavior: "smooth" })}
+              className="pointer-events-auto grid size-8 place-items-center rounded-full bg-background text-muted-foreground shadow-md ring-1 ring-foreground/15 transition-colors hover:text-foreground motion-reduce:transition-none"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+      </div>
       <ContextMenuContent finalFocus={() => tableRef.current?.querySelector<HTMLElement>(`td[data-row="${activeRow}"][data-col="${activeCol}"]`) ?? true}>
         {menuOpen ? cellMenuItems() : null}
       </ContextMenuContent>
