@@ -10,7 +10,7 @@ import { openBillingPortal } from "./checkout-client";
 export function ManageBillingButton({
   variant = "outline",
   className,
-  children = "Manage billing",
+  children = "Update card or cancel",
 }: {
   variant?: "default" | "outline" | "secondary" | "ghost";
   className?: string;

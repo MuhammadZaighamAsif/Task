@@ -106,7 +106,7 @@ export default async function BillingPage() {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               {isPro ? (
                 <ManageBillingButton variant={pastDue ? "default" : "outline"} className="h-9">
-                  {pastDue ? "Update payment method" : "Manage billing"}
+                  {pastDue ? "Update payment method" : "Update card or cancel"}
                 </ManageBillingButton>
               ) : (
                 <Link href="/checkout?plan=pro&interval=year" className={cn(buttonVariants(), "h-9 px-4")}>

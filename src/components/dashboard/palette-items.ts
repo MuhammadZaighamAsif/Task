@@ -126,10 +126,10 @@ export function buildPaletteItems(
   items.push(
     {
       id: "action:billing",
-      label: "Manage billing",
+      label: "Update card or cancel",
       group: "Actions",
       icon: "CreditCard",
-      keywords: ["invoice", "invoices", "payment", "card", "subscription", "cancel", "receipt"],
+      keywords: ["billing", "invoice", "invoices", "payment", "card", "subscription", "cancel", "receipt"],
       action: { type: "navigate", href: "/dashboard/billing" },
     },
     {
