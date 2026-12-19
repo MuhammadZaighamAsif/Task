@@ -23,7 +23,16 @@ export type CreationState =
  * spreadsheets: runs the request, shows plain errors, opens the upgrade prompt on
  * plan limits and navigates to the new dataset (or the list, after several).
  */
-export function useDatasetCreation({ returnTo, atDatasetLimit = false }: { returnTo: string; atDatasetLimit?: boolean }) {
+export function useDatasetCreation({
+  returnTo,
+  atDatasetLimit = false,
+  atImportLimit = false,
+}: {
+  returnTo: string;
+  atDatasetLimit?: boolean;
+  /** Today's file imports are used up. Files and Google Sheets links count as imports; samples and blank sheets don't. */
+  atImportLimit?: boolean;
+}) {
   const router = useRouter();
   const { openFor, element: upgradeElement } = useUpgradePrompt();
   const [state, setState] = useState<CreationState>({ kind: "idle" });
@@ -100,6 +109,10 @@ export function useDatasetCreation({ returnTo, atDatasetLimit = false }: { retur
         openFor("datasets", returnTo);
         return;
       }
+      if (atImportLimit) {
+        openFor("regeneration", returnTo);
+        return;
+      }
       if (!file.name.toLowerCase().endsWith(".xlsx")) {
         await importFile(file);
         return;
@@ -122,7 +135,7 @@ export function useDatasetCreation({ returnTo, atDatasetLimit = false }: { retur
       }
       await importFile(file);
     },
-    [atDatasetLimit, importFile, openFor, returnTo, showFailure],
+    [atDatasetLimit, atImportLimit, importFile, openFor, returnTo, showFailure],
   );
 
   const importFromLink = useCallback(
@@ -130,6 +143,10 @@ export function useDatasetCreation({ returnTo, atDatasetLimit = false }: { retur
       setError(null);
       if (atDatasetLimit) {
         openFor("datasets", returnTo);
+        return null;
+      }
+      if (atImportLimit) {
+        openFor("regeneration", returnTo);
         return null;
       }
       setState({ kind: "link" });
@@ -140,7 +157,7 @@ export function useDatasetCreation({ returnTo, atDatasetLimit = false }: { retur
         return handleFailure(failure);
       }
     },
-    [atDatasetLimit, finish, handleFailure, openFor, returnTo],
+    [atDatasetLimit, atImportLimit, finish, handleFailure, openFor, returnTo],
   );
 
   const startSample = useCallback(
@@ -193,9 +210,16 @@ export function useDatasetCreation({ returnTo, atDatasetLimit = false }: { retur
     />
   );
 
+  /** Show the "your free spreadsheet is in use" prompt now, before the person picks a file or fills a form. */
+  const promptUpgrade = useCallback(() => openFor("datasets", returnTo), [openFor, returnTo]);
+  /** The same, when the day's file imports are used up instead of the spreadsheet allowance. */
+  const promptImportLimit = useCallback(() => openFor("regeneration", returnTo), [openFor, returnTo]);
+
   return {
     state,
     error,
+    promptUpgrade,
+    promptImportLimit,
     busy: state.kind !== "idle",
     clearError: () => setError(null),
     reportProblem: setError,
