@@ -31,7 +31,7 @@ import {
   validateQuery,
   type CompareSheet,
 } from "@/lib/data/engine";
-import { buildPreview, getDataset, loadAllRows, loadFirstRows } from "@/lib/data/store";
+import { buildPreview, getDataset, listWorkbookTabs, loadAllRows, loadFirstRows } from "@/lib/data/store";
 import type { ActionPlan, ActionPreview, CopyRowsPlan, DataRow, DatasetSummary, QueryResult } from "@/lib/data/types";
 import { consumeUsage, getViewer, refundUsage } from "@/lib/entitlements";
 import { isConfigured } from "@/lib/env";
@@ -120,7 +120,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { messages } = parsed.data;
 
   // Every extra sheet must be one of the user's own (the client is RLS-scoped) and not the open one.
-  const extraIds = [...new Set(parsed.data.extraDatasetIds ?? [])].filter((extra) => extra !== id);
+  // The other tabs of the sheet's own workbook are included without the user picking them; picked sheets come first.
+  const siblingIds = await listWorkbookTabs(supabase, id).then(
+    (tabs) => tabs.map((tab) => tab.id).filter((tabId) => tabId !== id),
+    () => [] as string[],
+  );
+  const picked = [...new Set(parsed.data.extraDatasetIds ?? [])].filter((extra) => extra !== id);
+  const extraIds = [...new Set([...picked, ...siblingIds])].slice(0, COPILOT_LIMITS.maxOtherSheets);
   const others: DatasetSummary[] = [];
   try {
     for (const extra of extraIds) {
@@ -163,6 +169,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         columns: other.columns,
         rowCount: other.rowCount,
         sampleRows: (await loadFirstRows(supabase, other.id, COPILOT_LIMITS.otherSampleRows)).map((row) => row.data),
+        ...(siblingIds.includes(other.id) ? { sameWorkbook: true } : {}),
       })),
     );
     const system = buildDataSystemPrompt({

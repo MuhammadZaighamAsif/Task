@@ -37,6 +37,15 @@ export type DataRow = {
   updatedAt: string;
 };
 
+/** One tab of a workbook that was imported with several sheets (see `workbook_id`). */
+export type WorkbookTab = {
+  id: string;
+  slug: string;
+  /** The tab's own name ("Orders"); falls back to the spreadsheet's name. */
+  label: string;
+  rowCount: number;
+};
+
 export type DatasetSummary = {
   id: string;
   /** Readable URL name, unique per owner: /dashboard/data/<slug>. */

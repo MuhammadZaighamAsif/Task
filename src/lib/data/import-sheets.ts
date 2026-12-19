@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import type { NextResponse } from "next/server";
 import { consumeUsage } from "@/lib/entitlements";
 import { detectColumns } from "./detect";
@@ -62,6 +63,9 @@ export async function saveParsedSheets(
   const datasets: ImportedDataset[] = [];
   const skipped: SkippedSheet[] = [];
   const failures: { sheet: string; error: unknown }[] = [];
+  // Sheets imported together from one workbook are linked, so the sheet page can show them as tabs.
+  const workbookId = args.multiple && args.results.length > 1 ? randomUUID() : null;
+  let tab = 0;
 
   for (const result of args.results) {
     try {
@@ -83,7 +87,9 @@ export async function saveParsedSheets(
             : ""
         }`,
         actor: "user",
+        ...(workbookId ? { workbook: { id: workbookId, tabName: result.name || name, position: tab } } : {}),
       });
+      tab += 1;
       datasets.push({ id, name, sheet: result.name, rows: rows.length });
     } catch (error) {
       failures.push({ sheet: result.name, error });

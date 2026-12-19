@@ -442,6 +442,36 @@ describe("prompt with several sheets", () => {
   });
 });
 
+describe("prompt with the other tabs of a workbook", () => {
+  const base = { datasetName: "Book - Customers", columns, rowCount: 88, sampleRows: [], today: "2026-12-18" };
+  const tab = (n: number, sameWorkbook?: boolean) => ({
+    id: `1111111${n}-1111-4111-8111-111111111111`,
+    name: `Book - Tab ${n}`,
+    columns: [{ key: "inv", label: "Invoice", type: "text" as const }],
+    rowCount: 10,
+    sampleRows: [{ inv: "A" }],
+    ...(sameWorkbook ? { sameWorkbook } : {}),
+  });
+
+  it("marks the tabs and tells the model what it can and cannot do with them", () => {
+    const prompt = buildDataSystemPrompt({ ...base, otherSheets: [tab(1, true), tab(2)] });
+    expect(prompt.match(/a tab of the same workbook as the main table/g)).toHaveLength(1);
+    expect(prompt).toContain("open that tab");
+    expect(prompt).toContain('"kind": "compare"');
+  });
+
+  it("adds no workbook advice when no sheet is a tab", () => {
+    expect(buildDataSystemPrompt({ ...base, otherSheets: [tab(1)] })).not.toContain("open that tab");
+  });
+
+  it("lists up to the cap of other sheets, so a workbook with many tabs is not cut at the picker's limit", () => {
+    const many = Array.from({ length: COPILOT_LIMITS.maxOtherSheets + 2 }, (_, i) => tab(i + 1, true));
+    const prompt = buildDataSystemPrompt({ ...base, otherSheets: many });
+    expect(prompt.match(/^SHEET id /gm)).toHaveLength(COPILOT_LIMITS.maxOtherSheets);
+    expect(COPILOT_LIMITS.maxOtherSheets).toBeGreaterThan(COPILOT_LIMITS.maxExtraSheets);
+  });
+});
+
 describe("buildMultiReply", () => {
   const preview = { plan: { kind: "update" }, summary: "Update 1 row: set Status to Paid", affected: 1, changes: [], truncated: false } as unknown as ActionPreview;
 
