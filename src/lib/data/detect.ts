@@ -122,7 +122,8 @@ function isConfidentPhone(value: string): boolean {
 
 const SYMBOL_PREFIX_RE = /^(?:us\$|rs\.?|pkr|usd|eur|gbp|aed|inr|[$£€¥₹₨])\s*/i;
 const SYMBOL_SUFFIX_RE = /\s*(?:rs\.?|pkr|usd|eur|gbp|aed|inr|[$£€¥₹₨])$/i;
-const NUMBER_BODY_RE = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$|^\.\d+$/;
+// Digits grouped in threes (1,234,567) or the South Asian way: the last three, then pairs (12,34,567 is 1.2 million).
+const NUMBER_BODY_RE = /^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3}|\d+)(?:\.\d+)?$|^\.\d+$/;
 
 export type ParsedNumber = { value: number; symbol: boolean; leadingZero: boolean };
 

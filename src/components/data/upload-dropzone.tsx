@@ -16,9 +16,11 @@ type Props = {
   inputRef?: React.RefObject<HTMLInputElement | null>;
   /** Tell the person about a problem with what they dropped (more than one file). */
   onProblem?: (message: string) => void;
+  /** When set, a click shows this (the upgrade prompt) instead of opening the file picker. */
+  onBlocked?: () => void;
 };
 
-export function UploadDropzone({ state, error, onFile, compact = false, inputRef, onProblem }: Props) {
+export function UploadDropzone({ state, error, onFile, compact = false, inputRef, onProblem, onBlocked }: Props) {
   const localRef = useRef<HTMLInputElement>(null);
   const fileInput = inputRef ?? localRef;
   const [dragging, setDragging] = useState(false);
@@ -52,7 +54,7 @@ export function UploadDropzone({ state, error, onFile, compact = false, inputRef
       <button
         type="button"
         disabled={busy}
-        onClick={() => fileInput.current?.click()}
+        onClick={() => (onBlocked ? onBlocked() : fileInput.current?.click())}
         onDragEnter={(event) => {
           event.preventDefault();
           if (!busy) setDragging(true);

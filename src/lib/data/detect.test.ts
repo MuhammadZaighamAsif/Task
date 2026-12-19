@@ -57,8 +57,21 @@ describe("parseNumeric", () => {
     expect(parseNumeric("$-45")?.value).toBe(-45);
   });
 
+  it("reads South Asian digit grouping (lakh and crore) and rejects odd groupings", () => {
+    expect(parseNumeric("1,23,456")?.value).toBe(123456);
+    expect(parseNumeric("12,34,567.50")?.value).toBe(1234567.5);
+    expect(parseNumeric("1,23,45,678")?.value).toBe(12345678);
+    expect(parseNumeric("Rs. 10,00,000")).toMatchObject({ value: 1000000, symbol: true });
+    expect(parseNumeric("(1,50,000)")?.value).toBe(-150000);
+    // Not a valid grouping in either style, so it stays text.
+    expect(parseNumeric("12,34")).toBeNull();
+    expect(parseNumeric("1,2345,678")).toBeNull();
+    expect(parseNumeric("1,234,56,789")).toBeNull();
+    expect(parseNumeric("123,45,678")).toBeNull();
+  });
+
   it("rejects text and malformed numbers", () => {
-    for (const bad of ["12 apples", "1e5", "1,5", "abc", "", "1,23,456", "--5"]) expect(parseNumeric(bad)).toBeNull();
+    for (const bad of ["12 apples", "1e5", "1,5", "abc", "", "--5"]) expect(parseNumeric(bad)).toBeNull();
   });
 
   it("flags leading zeros", () => {
