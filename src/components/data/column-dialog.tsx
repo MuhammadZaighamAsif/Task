@@ -79,7 +79,7 @@ function ColumnForm({
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-4">
+    <form method="post" onSubmit={submit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>{mode === "add" ? "Add a column" : mode === "rename" ? "Rename column" : "Change column type"}</DialogTitle>
         <DialogDescription>

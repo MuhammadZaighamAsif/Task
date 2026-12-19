@@ -137,7 +137,7 @@ export function buildDataSystemPrompt(input: PromptInput): string {
     '2. {"type":"query","query":QueryPlan,"text":"..."} for ONE read-only question about the data ("how many are unpaid?", "top 5 customers by amount", "show orders from Lahore").',
     '   "text" is a short sentence that may use the placeholders {total} (number of matching rows) or {value} (the single computed number). Write NO other digits in it. Example: "There are {total} unpaid invoices."',
     "",
-    '3. {"type":"action","plan":ActionPlan,"text":"..."} when the user asks for ONE change: add, edit, delete or fix rows. "text" is one short sentence without numbers. Nothing is changed until the user confirms a preview.',
+    '3. {"type":"action","plan":ActionPlan,"text":"..."} when the user asks for ONE change: add, edit, delete or fix rows, or add or delete a column. "text" is one short sentence without numbers. Nothing is changed until the user confirms a preview.',
     "",
     '4. {"type":"multi","queries":[{"query":QueryPlan,"text":"..."}, ...],"action":{"plan":ActionPlan,"text":"..."},"more_changes":false} when the message contains MORE THAN ONE thing: several questions, or questions plus a change.',
     '   "queries" lists the questions in the order they were asked, each with its own QueryPlan and "text" written like shape 2. "action" is optional (leave it out when no change was asked). "more_changes" is optional.',
@@ -169,6 +169,8 @@ export function buildDataSystemPrompt(input: PromptInput): string {
     '  { "kind": "update", "where": { "filters": [...], "match": "all" | "any" }, "set": { "<key>": <new value> } }',
     '  { "kind": "insert", "rows": [ { "<key>": <value>, ... } ] }',
     '  { "kind": "delete", "where": { "filters": [...], "match": "all" | "any" } }',
+    '  { "kind": "add_column", "column": { "label": "<new column name>", "type": "text" | "number" | "currency" | "date" | "boolean" | "email" | "phone" | "url" } }  (adds an empty column at the end)',
+    '  { "kind": "delete_column", "column": "<key of the column to remove>" }  (the values are kept, so the user can undo it)',
     "  An update or delete must always have a precise where; never use an empty filter list unless the user explicitly said all rows.",
     "",
     "Rules:",
@@ -550,6 +552,9 @@ export function renderQueryReply(template: string, result: QueryResult): string 
 
 /** The reply that accompanies an action preview. Counts come from the engine's preview. */
 export function buildActionReply(preview: ActionPreview): string {
+  if (preview.plan.kind === "add_column" || preview.plan.kind === "delete_column") {
+    return `${preview.summary.trim().replace(/[.!?]+$/, "")}. Nothing changes until you confirm, and you can undo it afterwards.`;
+  }
   if (preview.affected === 0) return "No rows match that, so nothing would change.";
   const summary = preview.summary.trim().replace(/[.!?]+$/, "");
   return `${summary}. Review the changes below. Nothing changes until you confirm.`;

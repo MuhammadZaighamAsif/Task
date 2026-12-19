@@ -123,8 +123,10 @@ export function useDatasetRows(datasetId: string, columns: readonly Column[], in
   const loadedCount = current?.rows.length ?? 0;
 
   /** Appends the next chunk of the current query. Safe to call repeatedly; one request runs at a time. */
-  const loadMore = useCallback(() => {
+  const loadMore = useCallback((retry: boolean = false) => {
     if (!current || current.more || current.rows.length >= current.total) return;
+    // After a failure, wait for the reader to press "Try again" instead of asking over and over.
+    if (current.moreError && !retry) return;
     const key = current.key;
     const controller = new AbortController();
     moreController.current = controller;
@@ -136,17 +138,29 @@ export function useDatasetRows(datasetId: string, columns: readonly Column[], in
     )
       .then((result) => {
         if (controller.signal.aborted) return;
-        setLoaded((value) =>
-          value && value.key === key
-            ? { ...value, rows: appendRows(value.rows, result.rows), total: result.total, more: false, moreError: null }
-            : value,
-        );
+        setLoaded((value) => {
+          if (!value || value.key !== key) return value;
+          const rows = appendRows(value.rows, result.rows);
+          // Rows are still missing but nothing new came back: stop here and offer a retry, rather than asking forever.
+          const stuck = rows.length === value.rows.length && result.total > rows.length;
+          return {
+            ...value,
+            rows,
+            total: result.total,
+            more: false,
+            moreError: stuck ? "We couldn't load the rest of the rows." : null,
+          };
+        });
       })
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return;
         setLoaded((value) => (value && value.key === key ? { ...value, more: false, moreError: errorMessage(failure) } : value));
       });
   }, [current, datasetId, search, sort, where, loadedCount]);
+
+  // Stable wrappers: the table watches `loadNext` to know when to rebuild its scroll observer.
+  const loadNext = useCallback(() => loadMore(), [loadMore]);
+  const retryLoadMore = useCallback(() => loadMore(true), [loadMore]);
 
   const updateRowLocal = useCallback((rowId: string, data: RowData) => {
     setLoaded((value) =>
@@ -176,6 +190,11 @@ export function useDatasetRows(datasetId: string, columns: readonly Column[], in
     setSearchInput("");
     setSearch("");
   }, []);
+  /** A column was removed: drop any sort or filter that points at it. */
+  const forgetColumn = useCallback((key: string) => {
+    setSort((value) => (value?.key === key ? null : value));
+    setChips((value) => value.filter((chip) => chip.column !== key));
+  }, []);
   const toggleSort = useCallback((key: string) => setSort((value) => nextSort(value, key)), []);
 
   const loading = loaded === null || (loaded.key !== queryKey && loaded.error === null);
@@ -196,7 +215,8 @@ export function useDatasetRows(datasetId: string, columns: readonly Column[], in
     /** More rows exist on the server than the table shows yet. */
     hasMore,
     loadingMore,
-    loadMore,
+    loadMore: loadNext,
+    retryLoadMore,
     loadMoreError: current?.moreError ?? null,
     error: loaded?.error ?? null,
     filtered: chips.length > 0 || search.trim() !== "",
@@ -205,6 +225,7 @@ export function useDatasetRows(datasetId: string, columns: readonly Column[], in
     clearFilters,
     setMatch,
     toggleSort,
+    forgetColumn,
     reload,
     updateRowLocal,
     replaceRowLocal,

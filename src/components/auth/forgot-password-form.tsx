@@ -72,7 +72,7 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5" aria-busy={loading}>
+    <form method="post" ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5" aria-busy={loading}>
       <FormErrorSummary errors={errors} fields={[{ id: "email", label: "Email" }]} />
       {formError ? <AuthNotice tone="error">{formError}</AuthNotice> : null}
       <FormField id="email" label="Email" error={errors.email}>

@@ -52,7 +52,7 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5" aria-busy={loading}>
+    <form method="post" ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5" aria-busy={loading}>
       <FormErrorSummary errors={errors} fields={[
           { id: "password", label: "New password" },
           { id: "confirmPassword", label: "Confirm new password" },

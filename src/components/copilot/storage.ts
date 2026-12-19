@@ -18,6 +18,8 @@ export type CopilotMessage = {
   previewState?: PreviewState;
   /** Set on the "Done" message that follows a confirmed action. */
   undo?: { changeId: string; state: UndoState };
+  /** How long the answer took, in milliseconds (shown in the message footer). */
+  tookMs?: number;
 };
 
 export const MAX_STORED_MESSAGES = 40;
@@ -48,6 +50,7 @@ export function parseStoredMessage(value: unknown): CopilotMessage | null {
   if (value.role !== "user" && value.role !== "assistant") return null;
 
   const message: CopilotMessage = { id: value.id, role: value.role, content: value.content };
+  if (typeof value.tookMs === "number" && Number.isFinite(value.tookMs) && value.tookMs >= 0) message.tookMs = Math.round(value.tookMs);
   if (isQueryResult(value.result)) message.result = value.result;
   const parts = parseParts(value.parts);
   if (parts) message.parts = parts;

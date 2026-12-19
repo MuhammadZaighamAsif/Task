@@ -119,7 +119,7 @@ export function UserMenu({
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <form action="/auth/signout" method="post">
-          <DropdownMenuItem render={<button type="submit" className="w-full" />} closeOnClick={false} className={ITEM}>
+          <DropdownMenuItem render={<button type="submit" className="w-full" />} nativeButton closeOnClick={false} className={ITEM}>
             <LogOut aria-hidden="true" />
             Sign out
           </DropdownMenuItem>

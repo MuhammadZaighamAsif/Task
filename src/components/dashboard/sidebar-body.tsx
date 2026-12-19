@@ -5,7 +5,6 @@ import type { Plan } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import type { AppNavItem } from "./nav";
 import { NewSpreadsheetMenu } from "./new-spreadsheet-menu";
-import { SidebarCollapseToggle } from "./sidebar-collapse-toggle";
 import { SidebarLink } from "./sidebar-link";
 import type { RecentDataset } from "./sidebar-model";
 import { SidebarNav } from "./sidebar-nav";
@@ -68,7 +67,6 @@ export function SidebarBody({
         <SidebarPlan key={`${usage.used}/${usage.max}`} plan={plan} usage={usage} collapsible={collapsible} />
         <div className="flex flex-col gap-0.5">
           <SidebarLink href={siteConfig.help.href} label="Help & support" icon="LifeBuoy" collapsible={collapsible} />
-          {collapsible ? <SidebarCollapseToggle /> : null}
         </div>
       </div>
     </div>

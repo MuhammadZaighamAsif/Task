@@ -20,7 +20,20 @@ export async function proxy(request: NextRequest) {
   });
   const headerName = cspHeaderName(enforce);
 
-  const response = isPublicPage(request.nextUrl.pathname) ? NextResponse.next() : await updateSession(request);
+  let response: NextResponse;
+  if (isPublicPage(request.nextUrl.pathname)) {
+    response = NextResponse.next();
+  } else {
+    const session = await updateSession(request);
+    response = session.response;
+    // Keep the exact page (and sheet) a signed-out visitor asked for, so sign-in lands them there.
+    const { pathname, search } = request.nextUrl;
+    if (session.signedIn === false && (pathname === "/dashboard" || pathname.startsWith("/dashboard/"))) {
+      const login = new URL("/login", request.url);
+      login.searchParams.set("next", `${pathname}${search}`);
+      response = NextResponse.redirect(login);
+    }
+  }
   response.headers.set(headerName, policy);
   return response;
 }

@@ -302,9 +302,48 @@ describe("store: dataset updates", () => {
     expect(await rowsOf(f.db, id)).toEqual([{ v: "a" }]);
   });
 
-  it("refuses to remove columns, repeat a key or use an odd key", async () => {
+  it("removes a column but keeps its values so Undo can bring them back", async () => {
     const { db, datasetId } = await setup();
-    await expect(updateDataset(db, { ownerId: "owner", datasetId, columns: [{ key: "zzz", label: "Z", type: "text" }] })).rejects.toBeInstanceOf(PlanError);
+    const before = (await getDataset(db, datasetId))!.columns;
+    const removed = await updateDataset(db, { ownerId: "owner", datasetId, columns: before.slice(0, -1) });
+    expect(removed.columns).toHaveLength(before.length - 1);
+    const restored = await updateDataset(db, { ownerId: "owner", datasetId, columns: before });
+    expect(restored.columns.map((c) => c.key)).toEqual(before.map((c) => c.key));
+  });
+
+  it("lets the assistant add and delete a column, with a preview and a working Undo", async () => {
+    const { db, datasetId } = await setup();
+    const before = (await getDataset(db, datasetId))!.columns;
+
+    const addPreview = await buildPreview(db, datasetId, { kind: "add_column", column: { label: "Priority", type: "text" } } as never);
+    expect(addPreview).toMatchObject({ affected: 3, changes: [], summary: 'Add a text column called "Priority"' });
+    const added = await applyActionDetailed(db, { ...base, actor: "assistant", datasetId, plan: { kind: "add_column", column: { label: "Priority", type: "text" } } as never });
+    const withNew = (await getDataset(db, datasetId))!.columns;
+    expect(withNew.map((c) => c.label)).toEqual([...before.map((c) => c.label), "Priority"]);
+
+    await undoChange(db, { ownerId: "owner", datasetId, changeId: added.changeId });
+    expect((await getDataset(db, datasetId))!.columns.map((c) => c.key)).toEqual(before.map((c) => c.key));
+
+    const victim = before[before.length - 1];
+    const removed = await applyActionDetailed(db, { ...base, actor: "assistant", datasetId, plan: { kind: "delete_column", column: victim.label } as never });
+    expect((await getDataset(db, datasetId))!.columns.map((c) => c.key)).not.toContain(victim.key);
+    expect(await rowsOf(db, datasetId)).toHaveLength(3);
+    await undoChange(db, { ownerId: "owner", datasetId, changeId: removed.changeId });
+    expect((await getDataset(db, datasetId))!.columns.map((c) => c.key)).toContain(victim.key);
+    await expect(undoChange(db, { ownerId: "owner", datasetId, changeId: removed.changeId })).rejects.toThrow();
+  });
+
+  it("refuses a duplicate column name and deleting the last column", async () => {
+    const { db, datasetId } = await setup();
+    const current = (await getDataset(db, datasetId))!.columns;
+    await expect(applyAction(db, { ...base, datasetId, plan: { kind: "add_column", column: { label: current[0].label, type: "text" } } as never })).rejects.toBeInstanceOf(PlanError);
+    await updateDataset(db, { ownerId: "owner", datasetId, columns: [current[0]] });
+    await expect(applyAction(db, { ...base, datasetId, plan: { kind: "delete_column", column: current[0].key } as never })).rejects.toBeInstanceOf(PlanError);
+  });
+
+  it("refuses an empty column list, a repeated key or an odd key", async () => {
+    const { db, datasetId } = await setup();
+    await expect(updateDataset(db, { ownerId: "owner", datasetId, columns: [] })).rejects.toBeInstanceOf(PlanError);
     const current = (await getDataset(db, datasetId))!.columns;
     await expect(updateDataset(db, { ownerId: "owner", datasetId, columns: [...current, { key: "bad key!", label: "Z", type: "text" }] })).rejects.toBeInstanceOf(PlanError);
     await expect(

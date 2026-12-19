@@ -4,8 +4,10 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPlanLimits, type Plan } from "@/lib/plans";
 import {
+  SCHEMA_ROW_ID,
   chunk,
   invertChanges,
+  isSchemaChange,
   parseStoredChanges,
   planChanges,
   recoerceRows,
@@ -35,7 +37,10 @@ import {
   type Column,
   type DataRow,
   type DatasetSummary,
+  type RowActionPlan,
   type RowData,
+  type SchemaActionPlan,
+  isSchemaPlan,
 } from "./types";
 
 export type Db = SupabaseClient;
@@ -240,7 +245,7 @@ const MAX_SHEET_COLUMNS = 100;
 /** Keys for new columns: letters, digits and underscores (what `slugifyKey` produces). */
 const NEW_COLUMN_KEY = /^[\p{L}\p{N}_]{1,40}$/u;
 
-/** Rename, relabel, retype or add columns. Existing keys cannot change or go; values are re-coerced when a type changes. */
+/** Rename, relabel, retype, add or remove columns. Existing keys cannot change; values are re-coerced when a type changes. */
 export async function updateDataset(
   supabase: Db,
   args: { ownerId: string; datasetId: string; name?: string; columns?: Column[] },
@@ -261,10 +266,10 @@ export async function updateDataset(
     const next = args.columns;
     const existing = new Set(dataset.columns.map((c) => c.key));
     const nextKeys = new Set(next.map((c) => c.key));
-    // Every current column must stay (renaming and retyping are fine); new ones may be added at the end.
-    if (nextKeys.size !== next.length || !dataset.columns.every((c) => nextKeys.has(c.key))) {
-      throw new PlanError("Columns can be renamed, retyped or added, but not removed here.");
-    }
+    // Columns can be renamed, retyped, added or taken out. A removed column's values stay stored with each row,
+    // so putting the column back (Undo) restores them; at least one column must remain.
+    if (nextKeys.size !== next.length) throw new PlanError("Each column needs its own name.");
+    if (next.length < 1) throw new PlanError("A spreadsheet needs at least one column.");
     const added = next.filter((c) => !existing.has(c.key));
     if (added.length > 0) {
       if (next.length > MAX_SHEET_COLUMNS) throw new PlanError(`A spreadsheet can have up to ${MAX_SHEET_COLUMNS} columns.`);
@@ -368,7 +373,7 @@ export async function loadFirstRows(supabase: Db, datasetId: string, limit: numb
 }
 
 /** True when the plan targets exactly one row by id (the table's edit and delete buttons). */
-function targetsSingleRow(plan: ActionPlan): string | null {
+function targetsSingleRow(plan: RowActionPlan): string | null {
   if (plan.kind === "insert") return null;
   const { filters, match } = plan.where;
   if (filters.length !== 1 || match !== "all") return null;
@@ -381,7 +386,7 @@ function targetsSingleRow(plan: ActionPlan): string | null {
  * (only a row count and the next position are needed), one row for an edit or
  * delete by id, and the whole table otherwise.
  */
-async function rowsForPlan(supabase: Db, dataset: DatasetSummary, plan: ActionPlan, preloaded?: DataRow[]): Promise<DataRow[]> {
+async function rowsForPlan(supabase: Db, dataset: DatasetSummary, plan: RowActionPlan, preloaded?: DataRow[]): Promise<DataRow[]> {
   if (preloaded) return preloaded;
   if (plan.kind === "insert") return [];
   const rowId = targetsSingleRow(plan);
@@ -473,7 +478,7 @@ function nextPositionOf(rows: DataRow[]): number {
   return rows.length === 0 ? 0 : Math.max(...rows.map((r) => r.position)) + 1;
 }
 
-function assertCapacity(plan: ActionPlan, currentRows: number, limit: number): void {
+function assertCapacity(plan: RowActionPlan, currentRows: number, limit: number): void {
   if (plan.kind !== "insert") return;
   const after = currentRows + plan.rows.length;
   if (after > limit) {
@@ -499,6 +504,10 @@ export async function buildPreview(
   preloaded: Preloaded = {},
 ): Promise<ActionPreview> {
   const { dataset, plan: valid } = await validated(supabase, datasetId, plan, preloaded.dataset);
+  if (isSchemaPlan(valid)) {
+    // A column change touches no row values, so there is nothing to compare row by row.
+    return { plan: valid, summary: describeAction(valid, dataset.rowCount, dataset.columns), affected: dataset.rowCount, changes: [], truncated: false };
+  }
   const rows = await rowsForPlan(supabase, dataset, valid, preloaded.rows);
   let nextPosition = nextPositionOf(rows);
   if (valid.kind === "insert") {
@@ -583,8 +592,26 @@ export type ApplyResult = { changeId: string; affected: number; changes: StoredC
  * was written is still logged (so it can be undone) before the error is raised;
  * if logging fails, the writes are reverted.
  */
+async function applySchemaPlan(supabase: Db, args: ApplyArgs, dataset: DatasetSummary, plan: SchemaActionPlan): Promise<ApplyResult> {
+  const before = dataset.columns;
+  const next = plan.kind === "add_column" ? [...before, plan.column] : before.filter((c) => c.key !== plan.column);
+  const ctx = { ownerId: args.ownerId, datasetId: args.datasetId };
+  await updateDataset(supabase, { ...ctx, columns: next });
+  const changes: StoredChange[] = [{ rowId: SCHEMA_ROW_ID, before: { columns: JSON.stringify(before) }, after: { columns: JSON.stringify(next) } }];
+  const summary = args.summary?.trim() || describeAction(plan, dataset.rowCount, before);
+  try {
+    const changeId = await recordChange(supabase, { ...ctx, actor: args.actor, kind: "update", summary, affected: dataset.rowCount, changes });
+    return { changeId, affected: dataset.rowCount, changes };
+  } catch (e) {
+    // Without a log entry there would be no Undo, so put the columns back.
+    await updateDataset(supabase, { ...ctx, columns: before }).catch(() => undefined);
+    throw e;
+  }
+}
+
 export async function applyActionDetailed(supabase: Db, args: ApplyArgs): Promise<ApplyResult> {
   const { dataset, plan } = await validated(supabase, args.datasetId, args.plan, args.dataset);
+  if (isSchemaPlan(plan)) return applySchemaPlan(supabase, args, dataset, plan);
   const rows = await rowsForPlan(supabase, dataset, plan, args.rows);
   let nextPosition = nextPositionOf(rows);
   if (plan.kind === "insert") {
@@ -720,8 +747,35 @@ export async function undoChange(
   if (!claimed || claimed.length === 0) throw new AlreadyUndoneError();
 
   const stored = parseStoredChanges(original.changes);
-  const ops = invertChanges(original.kind, stored);
   const ctx = { ownerId: args.ownerId, datasetId: args.datasetId };
+
+  if (isSchemaChange(stored)) {
+    // A column change: put the previous column list back (the values were never removed from the rows).
+    let previous: Column[] = [];
+    try {
+      previous = parseColumns(JSON.parse(String(stored[0].before?.columns ?? "[]")));
+    } catch {
+      previous = [];
+    }
+    try {
+      if (previous.length === 0) throw new NotUndoableError();
+      await updateDataset(supabase, { ...ctx, columns: previous });
+    } catch (e) {
+      await supabase.from("dataset_changes").update({ undone_at: null }).eq("id", args.changeId);
+      throw e;
+    }
+    const current = await getDataset(supabase, args.datasetId);
+    const rowCount = current?.rowCount ?? 0;
+    try {
+      const undoId = await recordChange(supabase, { ...ctx, actor: "user", kind: "undo", summary: `Undid: ${original.summary}`, affected: rowCount, changes: swapChanges(stored) });
+      return { changeId: undoId, affected: rowCount };
+    } catch (e) {
+      console.error("[undoChange] could not log undo", e instanceof Error ? e.message : e);
+      return { changeId: args.changeId, affected: rowCount };
+    }
+  }
+
+  const ops = invertChanges(original.kind, stored);
 
   let affected: number;
   try {

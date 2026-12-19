@@ -67,8 +67,12 @@ export default async function DashboardPage() {
         now={now}
         actions={
           <>
-            <Link href={primaryAction.href} className={cn(buttonVariants({ size: "lg" }), actionButton)}>
-              {primaryAction.label}
+            {/* The quick-start cards below already offer "upload"; once there are sheets, the banner leads to them. */}
+            <Link
+              href={spreadsheets.total > 0 ? "/dashboard/data" : primaryAction.href}
+              className={cn(buttonVariants({ size: "lg" }), actionButton)}
+            >
+              {spreadsheets.total > 0 ? "Open my spreadsheets" : primaryAction.label}
             </Link>
             <Link
               href={profile.plan === "pro" ? "/dashboard/billing" : "/pricing"}

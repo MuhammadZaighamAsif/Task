@@ -72,7 +72,7 @@ function BlankForm({ onClose, onCreate }: { onClose: () => void; onCreate: Props
   }
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-4">
+    <form method="post" onSubmit={submit} noValidate className="grid gap-4">
       <DialogHeader className="pr-8">
         <DialogTitle>New blank sheet</DialogTitle>
         <DialogDescription>Name your sheet and choose its columns. You can add rows by hand or ask the assistant to add them. Columns can be renamed later.</DialogDescription>

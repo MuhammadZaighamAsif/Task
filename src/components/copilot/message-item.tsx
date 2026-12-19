@@ -1,13 +1,44 @@
 "use client";
 
-import { Loader2, Undo2 } from "lucide-react";
-import { AssistantAvatar } from "@/components/assistant/message-item";
+import { Check, Hourglass, Loader2, Undo2 } from "lucide-react";
+import { AssistantAvatar, CopyButton } from "@/components/assistant/message-item";
 import { MessageText } from "@/components/assistant/message-text";
 import { Button } from "@/components/ui/button";
 import type { Column } from "@/lib/data/types";
 import { PreviewCard } from "./preview-card";
 import { ResultView } from "./result-view";
 import type { CopilotMessage } from "./storage";
+
+function takenLabel(ms: number | undefined): string | null {
+  if (ms === undefined) return null;
+  return ms < 950 ? "under a second" : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`;
+}
+
+function plainText(message: CopilotMessage): string {
+  return [message.content, ...(message.parts ?? []).map((part) => part.text)].filter(Boolean).join("\n\n");
+}
+
+/** The end of an answer: it is finished, how long it took, or that it is waiting for you. */
+function AnswerFooter({ message }: { message: CopilotMessage }) {
+  const waiting = message.previewState === "pending" || message.previewState === "applying";
+  const took = takenLabel(message.tookMs);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-1.5 text-xs text-muted-foreground">
+      {waiting ? (
+        <p role="status" className="flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-400">
+          <Hourglass aria-hidden="true" className="size-3.5" />
+          Waiting for you to confirm or cancel
+        </p>
+      ) : (
+        <p className="flex items-center gap-1.5">
+          <Check aria-hidden="true" className="size-3.5 text-primary" />
+          <span>Answer complete{took ? ` · ${took}` : ""}</span>
+        </p>
+      )}
+      <CopyButton text={plainText(message)} />
+    </div>
+  );
+}
 
 export function CopilotMessageItem({
   message,
@@ -93,7 +124,9 @@ export function CopilotMessageItem({
               </Button>
             )}
           </div>
-        ) : null}
+        ) : (
+          <AnswerFooter message={message} />
+        )}
       </div>
     </li>
   );

@@ -8,6 +8,7 @@ import { CommandPalette } from "@/components/dashboard/command-palette";
 import { HelpButton } from "@/components/dashboard/help-button";
 import { NewSpreadsheetMenu } from "@/components/dashboard/new-spreadsheet-menu";
 import { MobileNav } from "@/components/dashboard/mobile-nav";
+import { SidebarCollapseToggle } from "@/components/dashboard/sidebar-collapse-toggle";
 import { SectionTitle } from "@/components/dashboard/section-title";
 import { SidebarBody } from "@/components/dashboard/sidebar-body";
 import { RECENT_LIMIT } from "@/components/dashboard/sidebar-model";
@@ -55,6 +56,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           <MobileNav>
             <SidebarBody items={items} plan={profile.plan} usage={usage} recent={recent} />
           </MobileNav>
+          <SidebarCollapseToggle />
           <div className="min-w-0 flex-1 px-1 sm:px-0">
             <SectionTitle items={items} recent={recent} />
           </div>

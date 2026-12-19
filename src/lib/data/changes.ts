@@ -12,7 +12,18 @@
  */
 import { coerceValue } from "./detect";
 import { filterRows } from "./engine";
-import type { ActionPlan, ChangeKind, Column, DataRow, RowChange, RowData } from "./types";
+import type { ChangeKind, Column, DataRow, RowActionPlan, RowChange, RowData } from "./types";
+
+/**
+ * A change to the columns of a sheet (the assistant adding or deleting one) is logged as a single "update"
+ * entry with this pseudo row id; `before` and `after` hold the column list as JSON text. Undo puts the old list back.
+ */
+export const SCHEMA_ROW_ID = "__schema__";
+
+/** True when a stored change is a column change rather than row edits. */
+export function isSchemaChange(changes: StoredChange[]): boolean {
+  return changes.length === 1 && changes[0].rowId === SCHEMA_ROW_ID;
+}
 
 /** A RowChange as persisted in dataset_changes.changes (adds the row's position). */
 export type StoredChange = RowChange & { position?: number };
@@ -41,7 +52,7 @@ export function rowDiffers(before: RowData, after: RowData, keys: string[]): boo
  * real changes. `newId` supplies ids for inserted rows (use `() => null` for a preview).
  */
 export function planChanges(
-  plan: ActionPlan,
+  plan: RowActionPlan,
   rows: DataRow[],
   columns: Column[],
   options: { nextPosition: number; newId: () => string | null },
@@ -70,7 +81,7 @@ export function planChanges(
   return out;
 }
 
-export function changeKindOf(plan: ActionPlan): Exclude<ChangeKind, "import" | "undo"> {
+export function changeKindOf(plan: RowActionPlan): Exclude<ChangeKind, "import" | "undo"> {
   return plan.kind;
 }
 

@@ -73,7 +73,7 @@ function AddRowForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+    <form method="post" onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
       <SheetHeader className="border-b border-border pr-12">
         <SheetTitle>Add a row</SheetTitle>
         <SheetDescription>Fill in what you know. Empty fields stay empty.</SheetDescription>

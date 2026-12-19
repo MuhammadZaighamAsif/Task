@@ -137,6 +137,7 @@ function FilterBuilder({ columns, onAdd }: { columns: Column[]; onAdd: (chip: Fi
 
   return (
     <form
+      method="post"
       className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();

@@ -51,7 +51,7 @@ export function PasswordCard() {
 
   return (
     <Card>
-      <form ref={formRef} onSubmit={onSubmit} noValidate aria-busy={loading}>
+      <form method="post" ref={formRef} onSubmit={onSubmit} noValidate aria-busy={loading}>
         <CardHeader>
           <CardTitle>Password</CardTitle>
           <CardDescription>Choose a new password for your account.</CardDescription>

@@ -48,7 +48,7 @@ export function ProfileCard({
 
   return (
     <Card>
-      <form onSubmit={onSubmit} noValidate aria-busy={pending}>
+      <form method="post" onSubmit={onSubmit} noValidate aria-busy={pending}>
         <CardHeader>
           <CardTitle>Profile</CardTitle>
           <CardDescription>How you appear across the app.</CardDescription>
@@ -74,7 +74,7 @@ export function ProfileCard({
           </p>
         </CardContent>
         <CardFooter className="mt-4 justify-end">
-          <Button type="submit" disabled={pending || !dirty}>
+          <Button type="submit" disabled={pending || !dirty} className="max-sm:h-11">
             {pending ? "Saving…" : "Save changes"}
           </Button>
         </CardFooter>

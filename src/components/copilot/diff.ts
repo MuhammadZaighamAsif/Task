@@ -77,5 +77,5 @@ export function buildDiffTable(preview: ActionPreview, columns: readonly Column[
 }
 
 export function applyVerb(kind: ActionPreview["plan"]["kind"]): "updated" | "added" | "deleted" {
-  return kind === "insert" ? "added" : kind === "delete" ? "deleted" : "updated";
+  return kind === "insert" || kind === "add_column" ? "added" : kind === "delete" || kind === "delete_column" ? "deleted" : "updated";
 }

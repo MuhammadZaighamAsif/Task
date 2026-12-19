@@ -13,6 +13,7 @@ const patchSchema = z
           type: z.enum(COLUMN_TYPES),
           currency: z.string().regex(/^[A-Z]{3}$/).optional(),
         }))
+      .min(1)
       .max(100)
       .optional(),
   })
@@ -26,7 +27,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/datasets/[i
   return json({ dataset: found.dataset });
 }
 
-/** PATCH /api/datasets/[id] { name?, columns? }: rename, relabel or retype columns. */
+/** PATCH /api/datasets/[id] { name?, columns? }: rename the sheet, or rename, retype, add or remove columns. */
 export async function PATCH(request: Request, ctx: RouteContext<"/api/datasets/[id]">) {
   const { id } = await ctx.params;
   const found = await authorizeDataset(id);

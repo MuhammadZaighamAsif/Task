@@ -260,7 +260,7 @@ function RenameForm({ initial, onSave, onCancel }: { initial: string; onSave: (t
   }
 
   return (
-    <form onSubmit={submit} className="flex items-center gap-1 p-2">
+    <form method="post" onSubmit={submit} className="flex items-center gap-1 p-2">
       <Input
         ref={inputRef}
         autoFocus

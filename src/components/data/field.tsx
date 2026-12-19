@@ -31,6 +31,7 @@ type TypedInputProps = {
   "aria-describedby"?: string;
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => void;
   onBlur?: () => void;
+  onFocus?: (event: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) => void;
 };
 
 /** The right input for a column's type. The value is always the raw text; parse it with `parseInput`. */

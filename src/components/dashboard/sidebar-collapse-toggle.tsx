@@ -5,7 +5,7 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { applySidebarAttribute, setSidebarCollapsed, useSidebarCollapsed } from "./sidebar-collapse";
 
-/** Desktop-only button that collapses the sidebar to icons and remembers the choice. */
+/** Desktop-only icon button (in the top bar, where sidebar toggles live) that collapses the sidebar to icons and remembers the choice. */
 export function SidebarCollapseToggle() {
   const collapsed = useSidebarCollapsed();
   const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
@@ -24,14 +24,14 @@ export function SidebarCollapseToggle() {
             type="button"
             onClick={() => setSidebarCollapsed(!collapsed)}
             aria-label={label}
-            className="hidden h-9 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 motion-reduce:transition-none lg:flex lg:in-data-[sidebar=collapsed]:justify-center lg:in-data-[sidebar=collapsed]:px-0"
+            aria-pressed={collapsed}
+            className="hidden size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 motion-reduce:transition-none lg:flex"
           />
         }
       >
-        <Icon aria-hidden="true" className="size-4 shrink-0" />
-        <span className="lg:in-data-[sidebar=collapsed]:sr-only">Collapse</span>
+        <Icon aria-hidden="true" className="size-5 shrink-0" />
       </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={10}>
+      <TooltipContent side="bottom" sideOffset={8}>
         {label}
       </TooltipContent>
     </Tooltip>

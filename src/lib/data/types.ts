@@ -147,10 +147,25 @@ export type QueryResult =
 // Actions (writes), always previewed and confirmed before they are applied
 // ---------------------------------------------------------------------------
 
-export type ActionPlan =
+/** Changes to the rows of a sheet. */
+export type RowActionPlan =
   | { kind: "update"; where: Where; set: RowData }
   | { kind: "insert"; rows: RowData[] }
   | { kind: "delete"; where: Where };
+
+/**
+ * Changes to the shape of a sheet. Deleting a column only hides it: the values stay stored with each
+ * row, so Undo (or adding a column back with the same key) brings them back.
+ */
+export type SchemaActionPlan =
+  | { kind: "add_column"; column: Column }
+  | { kind: "delete_column"; column: string };
+
+export type ActionPlan = RowActionPlan | SchemaActionPlan;
+
+export function isSchemaPlan(plan: ActionPlan): plan is SchemaActionPlan {
+  return plan.kind === "add_column" || plan.kind === "delete_column";
+}
 
 export type RowChange = {
   rowId: string | null; // null for rows that will be inserted

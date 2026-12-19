@@ -137,3 +137,21 @@
     }
   }
 }
+
+
+/* The pinned "Ask AI / more" column of a sheet: slimmer on phones, where the row menu covers the sparkle button. */
+.sheet-actions-col {
+  width: 5rem;
+  min-width: 5rem;
+}
+@media (max-width: 639px) {
+  .sheet-actions-col {
+    width: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+
+/* Full-screen sheet: the round assistant button would cover the last column, and "Ask AI" is in the top bar. */
+html[data-sheet-fullscreen] [data-copilot-fab][aria-expanded="false"] {
+  display: none;
+}

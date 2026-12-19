@@ -159,6 +159,7 @@ export function Copilot({ userId, plan, initialUsage }: { userId: string; plan: 
                 aria-controls={panelId}
                 aria-haspopup="dialog"
                 aria-keyshortcuts="Control+J Meta+J"
+                data-copilot-fab=""
                 className={cn(
                   "fixed right-4 bottom-[calc(4rem+env(safe-area-inset-bottom)+1rem)] z-40 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-1 ring-foreground/10 transition-[transform,background-color,box-shadow] outline-none hover:bg-primary/90 hover:shadow-xl focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-px motion-reduce:transition-none print:hidden",
                   "lg:right-6 lg:bottom-6",

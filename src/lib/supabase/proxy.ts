@@ -5,9 +5,9 @@ import { publicEnv } from "@/lib/env";
 /**
  * Refresh the Supabase session cookie on every matched request, so Server
  * Components always see a valid session. Authorization is still checked in
- * each page and route handler; this only keeps the session fresh.
+ * each page and route handler; this only keeps the session fresh (and reports whether someone is signed in).
  */
-export async function updateSession(request: NextRequest) {
+export async function updateSession(request: NextRequest): Promise<{ response: NextResponse; signedIn: boolean | null }> {
   const forward = () => {
     // The cookie header is re-synced after a session refresh so Server Components see the new token.
     const headers = new Headers(request.headers);
@@ -17,7 +17,7 @@ export async function updateSession(request: NextRequest) {
   };
   let response = NextResponse.next({ request: forward() });
 
-  if (!publicEnv.supabaseUrl || !publicEnv.supabasePublishableKey) return response;
+  if (!publicEnv.supabaseUrl || !publicEnv.supabasePublishableKey) return { response, signedIn: null };
 
   const supabase = createServerClient(publicEnv.supabaseUrl, publicEnv.supabasePublishableKey, {
     cookies: {
@@ -33,7 +33,8 @@ export async function updateSession(request: NextRequest) {
   });
 
   // Do not put code between createServerClient and getClaims: it refreshes the token.
-  await supabase.auth.getClaims();
+  const { data } = await supabase.auth.getClaims();
 
-  return response;
+  // `signedIn` lets the proxy send visitors to /login with the full address they asked for.
+  return { response, signedIn: Boolean(data?.claims?.sub) && data?.claims?.is_anonymous !== true };
 }

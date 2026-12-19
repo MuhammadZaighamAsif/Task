@@ -56,7 +56,7 @@ function LinkForm({ onClose, onImport }: { onClose: () => void; onImport: (url: 
   }
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-4">
+    <form method="post" onSubmit={submit} noValidate className="grid gap-4">
       <DialogHeader className="pr-8">
         <DialogTitle>Import from Google Sheets</DialogTitle>
         <DialogDescription>

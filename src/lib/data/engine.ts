@@ -13,8 +13,10 @@
  * The pseudo column `__id` (ROW_ID_COLUMN) targets rows by id. It supports
  * eq/neq/in only and is how row edits and health-check fixes address exact rows.
  */
+import { uniqueColumnKey } from "./blank";
 import { isEmptyCell, parseBooleanText, parseDateText, parseNumeric, parseValue } from "./detect";
 import {
+  COLUMN_TYPES,
   COMPARE_MODES,
   FILTER_OPS,
   type ActionPlan,
@@ -559,7 +561,30 @@ export function validatePlan(plan: unknown, columns: Column[]): Check<{ plan: Ac
     return { ok: true, plan: { kind: "insert", rows } };
   }
 
-  return { ok: false, error: 'A change should be "update", "insert" or "delete".' };
+  if (plan.kind === "add_column") {
+    const raw = isRecord(plan.column) ? plan.column : plan;
+    const label = typeof raw.label === "string" ? raw.label.trim() : "";
+    if (label.length < 1 || label.length > 80) return { ok: false, error: "A column needs a name of 1 to 80 characters." };
+    if (columns.some((c) => c.label.trim().toLowerCase() === label.toLowerCase())) {
+      return { ok: false, error: `There is already a column called "${label}".` };
+    }
+    const type = typeof raw.type === "string" ? raw.type : "text";
+    if (!(COLUMN_TYPES as readonly string[]).includes(type)) {
+      return { ok: false, error: `A column type should be one of: ${COLUMN_TYPES.join(", ")}.` };
+    }
+    const added: Column = { key: uniqueColumnKey(label, columns.map((c) => c.key)), label, type: type as ColumnType };
+    if (added.type === "currency" && typeof raw.currency === "string" && /^[A-Za-z]{3}$/.test(raw.currency)) added.currency = raw.currency.toUpperCase();
+    return { ok: true, plan: { kind: "add_column", column: added } };
+  }
+
+  if (plan.kind === "delete_column") {
+    const col = resolveColumn(typeof plan.column === "string" ? plan.column : (isRecord(plan.column) ? plan.column.key : undefined), columns);
+    if (!col) return unknownColumn(String(plan.column ?? ""), columns);
+    if (columns.length <= 1) return { ok: false, error: "A spreadsheet needs at least one column, so the last one can't be deleted." };
+    return { ok: true, plan: { kind: "delete_column", column: col.key } };
+  }
+
+  return { ok: false, error: 'A change should be "update", "insert", "delete", "add_column" or "delete_column".' };
 }
 
 // ---------------------------------------------------------------------------
@@ -610,6 +635,8 @@ export function describeWhere(where: Where, columns: Column[]): string {
 /** A one-line summary of a write, e.g. `Update 12 rows: set Status to "Overdue"`. */
 export function describeAction(plan: ActionPlan, affected: number, columns: Column[]): string {
   const label = (key: string) => columns.find((c) => c.key === key)?.label ?? key;
+  if (plan.kind === "add_column") return `Add a ${plan.column.type} column called "${plan.column.label}"`;
+  if (plan.kind === "delete_column") return `Delete the "${label(plan.column)}" column`;
   if (plan.kind === "update") {
     const sets = Object.entries(plan.set).map(([k, v]) => `${label(k)} to ${describeValue(v)}`);
     return `Update ${pluralRows(affected)}: set ${sets.join(" and ")}`;

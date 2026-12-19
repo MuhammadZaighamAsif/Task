@@ -129,7 +129,7 @@ export function SignupForm({ destination, carry }: SignupFormProps) {
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5" aria-busy={loading}>
+    <form method="post" ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5" aria-busy={loading}>
       <FormErrorSummary errors={errors} fields={[
           { id: "fullName", label: "Full name" },
           { id: "email", label: "Email" },

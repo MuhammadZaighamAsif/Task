@@ -4,11 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  ChevronDown,
   ChevronLeft,
   Download,
+  Grid3x3,
+  Keyboard,
   History,
   Loader2,
+  Maximize2,
   MessageSquare,
+  Minimize2,
+  MoreHorizontal,
   Plus,
   Search,
   SearchX,
@@ -16,11 +22,17 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { overlayIsOpen, SHORTCUT_KEYS, useSheetShortcuts } from "./sheet-shortcuts";
+import { EMPTY_DRAFTS, draftCellKeys, draftCount, dropColumn, dropRows, stageDraft, undoDraft, type DraftState } from "./draft-edits";
+import { Kbd, ShortcutsDialog } from "./shortcuts-dialog";
+import { UnsavedBar } from "./unsaved-bar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -56,6 +68,8 @@ import {
   updateRow,
 } from "./api";
 import { datasetPath } from "@/lib/data/slug";
+import { SheetTips } from "./sheet-tips";
+import { DeleteColumnDialog } from "./delete-column-dialog";
 import { ColumnDialog, NEW_COLUMN, type ColumnDialogState } from "./column-dialog";
 import { DataTable } from "./data-table";
 import { EditableName } from "./editable-name";
@@ -68,6 +82,7 @@ import { HistorySheet } from "./history-sheet";
 import { usePublishPageTitle } from "@/components/dashboard/page-title";
 import { setCurrentDataset } from "./current-dataset";
 import { useDatasetRows, type InitialRows } from "./use-dataset-rows";
+import { useColumnWidths, useGridlines } from "./use-sheet-view";
 
 type Flagged = { label: string; rows: DataRow[]; missing: number };
 
@@ -84,6 +99,39 @@ export function DatasetManager({
   const id = initial.id;
   const [dataset, setDataset] = useState(initial);
   const table = useDatasetRows(id, dataset.columns, initialRows);
+  const [columnToDelete, setColumnToDelete] = useState<Column | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // Typed-but-unsaved cell edits (see draft-edits.ts). `draftsRef` always holds the latest, for key handlers.
+  const [draftState, setDraftState] = useState<DraftState>(EMPTY_DRAFTS);
+  const draftsRef = useRef(draftState);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const lastSaved = useRef<string[]>([]);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // Full screen: stop the page behind from scrolling, and let Esc leave it (unless Esc is closing a dialog or cancelling a cell edit).
+  useEffect(() => {
+    if (!fullscreen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.dataset.sheetFullscreen = "";
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
+      if (overlayIsOpen()) return;
+      setFullscreen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previous;
+      delete document.documentElement.dataset.sheetFullscreen;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [fullscreen]);
+  const [gridlines, toggleGridlines] = useGridlines();
+  const columnWidths = useColumnWidths(id);
   const { openFor, element: upgradeElement } = useUpgradePrompt();
   const returnTo = datasetPath(dataset.slug);
 
@@ -114,7 +162,7 @@ export function DatasetManager({
   const [confirming, setConfirming] = useState(false);
 
   const ownWrite = useRef(false);
-  const { reload, updateRowLocal, replaceRowLocal, removeRowLocal, appendRowLocal } = table;
+  const { reload, replaceRowLocal, removeRowLocal, appendRowLocal } = table;
 
   const showLimit = useCallback(
     (failure: unknown): boolean => {
@@ -177,23 +225,136 @@ export function DatasetManager({
     );
   }
 
-  async function commitCell(row: DataRow, column: Column, value: CellValue) {
-    const previous = row.data[column.key] ?? null;
-    updateRowLocal(row.id, { [column.key]: value });
-    patchFlagged(row.id, { [column.key]: value });
+  function changeDrafts(update: (state: DraftState) => DraftState) {
+    const next = update(draftsRef.current);
+    draftsRef.current = next;
+    setDraftState(next);
+  }
+
+  /** A typed edit waits as a draft until the reader saves it (button or Ctrl+S). */
+  function stageCell(row: DataRow, column: Column, value: CellValue) {
+    const saved = (flagged ? flagged.rows : table.rows).find((r) => r.id === row.id)?.data[column.key] ?? null;
+    changeDrafts((state) => stageDraft(state, row.id, column.key, saved, value));
+  }
+
+  async function undoMany(changeIds: string[]) {
     try {
-      const result = await updateRow(id, row.id, { [column.key]: value });
-      replaceRowLocal(result.row);
-      toastWithUndo(`Updated ${column.label}`, result.changeId);
-      afterOwnWrite("cells");
+      for (const changeId of [...changeIds].reverse()) await undoChange(id, changeId);
+      toast.success(changeIds.length > 1 ? "Changes undone" : "Change undone");
+      notifyDatasetChanged(id);
     } catch (failure) {
-      updateRowLocal(row.id, { [column.key]: previous });
-      patchFlagged(row.id, { [column.key]: previous });
       if (!showLimit(failure)) toast.error(errorMessage(failure));
     }
   }
 
+  async function saveDrafts() {
+    if (savingRef.current) return;
+    const entries = Object.entries(draftsRef.current.drafts);
+    if (entries.length === 0) return;
+    savingRef.current = true;
+    setSaving(true);
+    const savedIds: string[] = [];
+    const changeIds: string[] = [];
+    let cells = 0;
+    let failure: unknown = null;
+    try {
+      // A few rows at a time, so a big batch of edits doesn't open dozens of requests at once.
+      for (let i = 0; i < entries.length; i += 6) {
+        const batch = entries.slice(i, i + 6);
+        const results = await Promise.allSettled(batch.map(([rowId, data]) => updateRow(id, rowId, data)));
+        results.forEach((result, n) => {
+          const [rowId, data] = batch[n];
+          if (result.status === "fulfilled") {
+            replaceRowLocal(result.value.row);
+            patchFlagged(rowId, result.value.row.data);
+            savedIds.push(rowId);
+            changeIds.push(result.value.changeId);
+            cells += Object.keys(data).length;
+          } else failure ??= result.reason;
+        });
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+    changeDrafts((state) => dropRows(state, savedIds));
+    if (changeIds.length > 0) {
+      lastSaved.current = changeIds;
+      toast.success(cells === 1 ? "Saved 1 change" : `Saved ${cells.toLocaleString("en-US")} changes`, {
+        action: { label: "Undo", onClick: () => void undoMany(changeIds) },
+        duration: 10_000,
+      });
+      afterOwnWrite("cells");
+    }
+    if (failure && !showLimit(failure)) toast.error(`${errorMessage(failure)} The rest of your edits are still waiting. Try saving again.`);
+  }
+
+  function discardDrafts() {
+    changeDrafts(() => EMPTY_DRAFTS);
+  }
+
+  // Ctrl+S saves, Ctrl+Z takes back the latest edit (or, with nothing waiting, the latest save).
+  // Typing in a box keeps the browser's own undo; leaving a cell first lets its edit count.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "s" && !event.shiftKey) {
+        event.preventDefault(); // never the browser's "Save page"
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName)) {
+          active.blur(); // commits the cell being typed in
+          window.setTimeout(() => void saveDrafts(), 60);
+        } else void saveDrafts();
+        return;
+      }
+      if (key === "z" && !event.shiftKey) {
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
+        if (overlayIsOpen()) return;
+        if (draftCount(draftsRef.current) > 0) {
+          event.preventDefault();
+          changeDrafts(undoDraft);
+        } else if (lastSaved.current.length > 0) {
+          event.preventDefault();
+          const ids = lastSaved.current;
+          lastSaved.current = [];
+          void undoMany(ids);
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  // Unsaved edits: warn before the tab closes or the reader follows a link away.
+  const unsaved = draftCount(draftState);
+  useEffect(() => {
+    if (unsaved === 0) return;
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+    }
+    function onClick(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!link || link.hasAttribute("download") || link.getAttribute("target") === "_blank") return;
+      const href = link.getAttribute("href") ?? "";
+      if (!href.startsWith("/") || href.startsWith("//")) return;
+      if (!window.confirm("You have changes that are not saved yet. Leave without saving them?")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [unsaved]);
+
   async function deleteRow(row: DataRow) {
+    changeDrafts((state) => dropRows(state, [row.id]));
     removeRowLocal(row.id);
     patchFlagged(row.id, null);
     try {
@@ -255,6 +416,35 @@ export function DatasetManager({
       return null;
     } catch (failure) {
       return errorMessage(failure);
+    }
+  }
+
+  async function deleteColumn(column: Column) {
+    const before = dataset.columns;
+    const remaining = before.filter((c) => c.key !== column.key);
+    try {
+      const updated = await updateDataset(id, { columns: remaining });
+      setDataset(updated);
+      changeDrafts((state) => dropColumn(state, column.key));
+      table.forgetColumn(column.key);
+      afterOwnWrite();
+      toast.success(`Deleted the ${column.label} column`, {
+        duration: 10_000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            updateDataset(id, { columns: before })
+              .then((restored) => {
+                setDataset(restored);
+                afterOwnWrite();
+                toast.success(`Brought back the ${column.label} column`);
+              })
+              .catch((failure: unknown) => toast.error(errorMessage(failure)));
+          },
+        },
+      });
+    } catch (failure) {
+      toast.error(errorMessage(failure));
     }
   }
 
@@ -339,7 +529,10 @@ export function DatasetManager({
 
   const columns = dataset.columns;
   const flaggedIds = flagged ? new Set(flagged.rows.map((r) => r.id)) : undefined;
-  const shownRows = flagged ? flagged.rows : table.rows;
+  const baseRows = flagged ? flagged.rows : table.rows;
+  const draftRowIds = draftState.drafts;
+  const shownRows = Object.keys(draftRowIds).length === 0 ? baseRows : baseRows.map((r) => (draftRowIds[r.id] ? { ...r, data: { ...r.data, ...draftRowIds[r.id] } } : r));
+  const draftCells = draftCellKeys(draftState);
   const noRowsAtAll = !table.initialLoading && !table.filtered && table.total === 0 && !flagged;
   const noMatches = !flagged && !table.initialLoading && table.total === 0 && table.filtered && !table.error;
 
@@ -353,80 +546,202 @@ export function DatasetManager({
     openCopilot(`What is the "${column.label}" column for, and what does it contain? Explain it in easy words.`);
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-4 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0 space-y-1">
-          <Link
-            href="/dashboard/data"
-            className="inline-flex min-h-9 items-center gap-1 rounded text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
-          >
-            <ChevronLeft aria-hidden="true" className="size-4" />
-            My data
-          </Link>
-          <EditableName key={dataset.name} name={dataset.name} onSave={saveName} />
-          <p className="text-sm text-muted-foreground tabular-nums">
-            {pluralize(dataset.rowCount, "row")} × {pluralize(columns.length, "column")}
-            {dataset.sourceFilename ? ` · from ${dataset.sourceFilename}` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => openCopilot()} className="h-11 gap-1.5 sm:h-9">
-            <MessageSquare aria-hidden="true" />
-            Ask AI
-          </Button>
-          <Button variant="outline" onClick={() => setHealthOpen(true)} className="h-11 gap-1.5 sm:h-9">
-            <Stethoscope aria-hidden="true" />
-            Health check
-          </Button>
-          <Button variant="outline" onClick={() => setHistoryOpen(true)} className="h-11 gap-1.5 sm:h-9">
-            <History aria-hidden="true" />
-            History
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" className="h-11 gap-1.5 sm:h-9" />}>
-              <Download aria-hidden="true" />
-              Export
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem className="min-h-9" render={<a href={exportUrl(id, "xlsx")} download />}>
-                Excel (.xlsx)
-              </DropdownMenuItem>
-              <DropdownMenuItem className="min-h-9" render={<a href={exportUrl(id, "csv")} download />}>
-                CSV (.csv)
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
+  useSheetShortcuts({
+    search: () => searchRef.current?.focus(),
+    fullscreen: () => setFullscreen((value) => !value),
+    addRow: () => setAddOpen(true),
+    addColumn: () => setColumnDialog({ column: NEW_COLUMN, mode: "add" }),
+    askAi: () => openCopilot(),
+    cellLines: toggleGridlines,
+    help: () => setShortcutsOpen(true),
+  });
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 basis-56">
-          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={table.searchInput}
-            onChange={(event) => table.setSearchInput(event.target.value)}
-            placeholder="Search every column…"
-            aria-label="Search all columns"
-            disabled={flagged !== null}
-            className="h-11 pl-9 sm:h-9"
-          />
-        </div>
-        <FilterSheet
-          columns={columns}
-          chips={table.chips}
-          match={table.match}
-          onAdd={table.addChip}
-          onRemove={table.removeChip}
-          onMatch={table.setMatch}
-          onClear={table.clearFilters}
-        />
-        <Button variant="outline" onClick={() => setAddOpen(true)} className="h-11 gap-1.5 sm:h-9">
+  const searchBox = (
+    <div className="relative min-w-0 flex-1 basis-48">
+      <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        ref={searchRef}
+        type="search"
+        value={table.searchInput}
+        onChange={(event) => table.setSearchInput(event.target.value)}
+        placeholder="Search every column…"
+        aria-label="Search all columns"
+        disabled={flagged !== null}
+        className="h-11 pl-9 sm:h-9"
+      />
+      {table.searchInput === "" ? (
+        <Kbd className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 pointer-fine:inline-flex" aria-hidden="true">
+          {SHORTCUT_KEYS.search}
+        </Kbd>
+      ) : null}
+    </div>
+  );
+
+  const filterButton = (
+    <FilterSheet
+      columns={columns}
+      chips={table.chips}
+      match={table.match}
+      onAdd={table.addChip}
+      onRemove={table.removeChip}
+      onMatch={table.setMatch}
+      onClear={table.clearFilters}
+    />
+  );
+
+  // One "Add" button instead of separate Row and Column buttons.
+  const addMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" className="h-11 gap-1.5 sm:h-9" />}>
+        <Plus aria-hidden="true" />
+        Add
+        <ChevronDown aria-hidden="true" className="size-3.5 opacity-70" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem className="min-h-11 sm:min-h-9" onClick={() => setAddOpen(true)}>
           <Plus aria-hidden="true" />
-          Add row
-        </Button>
-      </div>
+          Row
+          <DropdownMenuShortcut>{SHORTCUT_KEYS.addRow}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11 sm:min-h-9" onClick={() => setColumnDialog({ column: NEW_COLUMN, mode: "add" })}>
+          <Plus aria-hidden="true" />
+          Column
+          <DropdownMenuShortcut>{SHORTCUT_KEYS.addColumn}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  // Everything used less often lives behind one "More" button, so only the everyday controls are on screen.
+  const moreMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="outline" aria-label="More actions" title="More actions" className="h-11 gap-1.5 max-sm:px-3 sm:h-9" />}
+      >
+        <MoreHorizontal aria-hidden="true" />
+        <span className="max-sm:sr-only">More</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem className={cn("min-h-11 sm:min-h-9", !fullscreen && "sm:hidden")} onClick={() => setHealthOpen(true)}>
+          <Stethoscope aria-hidden="true" />
+          Health check
+        </DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11 sm:min-h-9" onClick={() => setHistoryOpen(true)}>
+          <History aria-hidden="true" />
+          History and undo
+        </DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11 sm:min-h-9" render={<a href={exportUrl(id, "xlsx")} download />}>
+          <Download aria-hidden="true" />
+          Export to Excel
+        </DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11 sm:min-h-9" render={<a href={exportUrl(id, "csv")} download />}>
+          <Download aria-hidden="true" />
+          Export to CSV
+        </DropdownMenuItem>
+        {fullscreen ? (
+          <DropdownMenuItem className="min-h-11 sm:min-h-9" onClick={toggleGridlines}>
+            <Grid3x3 aria-hidden="true" />
+            {gridlines ? "Hide cell lines" : "Show cell lines"}
+            <DropdownMenuShortcut>{SHORTCUT_KEYS.cellLines}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem className="max-sm:hidden sm:min-h-9" onClick={() => setShortcutsOpen(true)}>
+          <Keyboard aria-hidden="true" />
+          Keyboard shortcuts
+          <DropdownMenuShortcut>{SHORTCUT_KEYS.help}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-4",
+        fullscreen && "fixed inset-0 z-40 gap-3 overflow-hidden bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-150 sm:p-4",
+      )}
+    >
+      {fullscreen ? (
+        // Focus mode: one slim bar. Only the name, search, filters, Add and a More menu stay in view.
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border pb-3">
+          <Button variant="default" onClick={() => setFullscreen(false)} title="Back to the normal view (Esc or F)" className="h-11 gap-1.5 sm:h-9">
+            <Minimize2 aria-hidden="true" />
+            Exit
+          </Button>
+          <div className="min-w-0 max-w-[14rem] shrink">
+            <p className="truncate text-sm font-semibold text-foreground">{dataset.name}</p>
+            <p className="truncate text-xs text-muted-foreground tabular-nums">
+              {pluralize(dataset.rowCount, "row")} × {pluralize(columns.length, "column")}
+            </p>
+          </div>
+          {searchBox}
+          {filterButton}
+          {addMenu}
+          <Button variant="outline" onClick={() => openCopilot()} aria-label="Ask AI" title="Ask AI (A)" className="h-11 gap-1.5 max-sm:px-3 sm:h-9">
+            <MessageSquare aria-hidden="true" />
+            <span className="max-sm:sr-only">Ask AI</span>
+          </Button>
+          {moreMenu}
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-col gap-4 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="min-w-0 space-y-1">
+              <Link
+                href="/dashboard/data"
+                className="inline-flex min-h-9 items-center gap-1 rounded text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                <ChevronLeft aria-hidden="true" className="size-4" />
+                My data
+              </Link>
+              <EditableName key={dataset.name} name={dataset.name} onSave={saveName} />
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {pluralize(dataset.rowCount, "row")} × {pluralize(columns.length, "column")}
+                {dataset.sourceFilename ? ` · from ${dataset.sourceFilename}` : ""}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => openCopilot()} className="h-11 gap-1.5 sm:h-9">
+                <MessageSquare aria-hidden="true" />
+                Ask AI
+              </Button>
+              <Button variant="outline" onClick={() => setHealthOpen(true)} className="hidden h-11 gap-1.5 sm:inline-flex sm:h-9">
+                <Stethoscope aria-hidden="true" />
+                Health check
+              </Button>
+              {moreMenu}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {searchBox}
+            {filterButton}
+            {addMenu}
+            <Button
+              variant="outline"
+              onClick={toggleGridlines}
+              aria-pressed={gridlines}
+              aria-label="Cell lines"
+              title={gridlines ? "Hide the lines between cells (G)" : "Show lines between cells (G)"}
+              className="h-11 gap-1.5 max-sm:px-3 sm:h-9"
+            >
+              <Grid3x3 aria-hidden="true" />
+              <span className="max-md:sr-only">Cell lines</span>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setFullscreen(true)}
+              title="Make the sheet fill the whole window (F)"
+              className="h-11 gap-1.5 max-sm:px-3 sm:h-9"
+            >
+              <Maximize2 aria-hidden="true" />
+              <span className="max-md:sr-only">Full screen</span>
+            </Button>
+          </div>
+
+          <SheetTips />
+        </>
+      )}
 
       <FilterChips columns={columns} chips={table.chips} match={table.match} onRemove={table.removeChip} onClear={table.clearFilters} />
 
@@ -483,6 +798,10 @@ export function DatasetManager({
         />
       ) : (
         <DataTable
+          tall={fullscreen}
+          gridlines={gridlines}
+          widths={columnWidths.widths}
+          onResizeColumn={columnWidths.setWidth}
           columns={columns}
           rows={shownRows}
           sort={table.sort}
@@ -490,7 +809,8 @@ export function DatasetManager({
           initialLoading={!flagged && table.initialLoading}
           dim={!flagged && table.loading && !table.initialLoading}
           highlightIds={flaggedIds}
-          onCommitCell={(row, column, value) => void commitCell(row, column, value)}
+          onCommitCell={stageCell}
+          draftCells={draftCells}
           onDeleteRow={(row) => void deleteRow(row)}
           onAskAboutRow={askAboutRow}
           onAskAboutColumn={askAboutColumn}
@@ -499,6 +819,7 @@ export function DatasetManager({
           onReachEnd={table.loadMore}
           onRenameColumn={(column) => setColumnDialog({ column, mode: "rename" })}
           onChangeColumnType={(column) => setColumnDialog({ column, mode: "type" })}
+          onDeleteColumn={setColumnToDelete}
           onAddColumn={() => setColumnDialog({ column: NEW_COLUMN, mode: "add" })}
           canAddRow={!flagged && !table.filtered && !table.hasMore && !table.error}
           onAddRow={(column, value) => void addRowFromGrid(column, value)}
@@ -506,7 +827,7 @@ export function DatasetManager({
       )}
 
       {!flagged && !noRowsAtAll && !noMatches ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground tabular-nums" aria-live="polite">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground tabular-nums" aria-live="polite">
           <p>
             {table.initialLoading
               ? "Loading rows…"
@@ -517,15 +838,36 @@ export function DatasetManager({
           {table.loadMoreError ? (
             <p className="flex items-center gap-2 text-destructive">
               {table.loadMoreError}
-              <Button variant="outline" size="sm" onClick={table.loadMore} className="h-9">
+              <Button variant="outline" size="sm" onClick={table.retryLoadMore} className="h-9">
                 Try again
               </Button>
             </p>
           ) : null}
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            className="ml-auto hidden items-center gap-1.5 rounded text-xs outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 pointer-fine:inline-flex"
+          >
+            <Keyboard aria-hidden="true" className="size-3.5" />
+            {fullscreen ? (
+              <>
+                <Kbd>Esc</Kbd> to exit ·{" "}
+              </>
+            ) : null}
+            <Kbd>{SHORTCUT_KEYS.help}</Kbd> for shortcuts
+          </button>
         </div>
       ) : null}
 
+      <UnsavedBar count={unsaved} saving={saving} onSave={() => void saveDrafts()} onDiscard={discardDrafts} />
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <AddRowSheet open={addOpen} onOpenChange={setAddOpen} columns={columns} onSubmit={addRow} />
+      <DeleteColumnDialog
+        column={columnToDelete}
+        isLast={columns.length <= 1}
+        onOpenChange={(open) => (open ? undefined : setColumnToDelete(null))}
+        onConfirm={deleteColumn}
+      />
       <ColumnDialog state={columnDialog} onOpenChange={(open) => (open ? undefined : setColumnDialog(null))} onSave={saveColumn} />
       <HistorySheet
         open={historyOpen}

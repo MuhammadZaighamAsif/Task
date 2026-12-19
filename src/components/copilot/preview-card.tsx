@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Loader2, Pencil, Plus, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Check, Columns3, Loader2, Pencil, Plus, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ActionPreview, Column } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,8 @@ const KIND_ICON: Record<ActionPreview["plan"]["kind"], LucideIcon> = {
   update: Pencil,
   insert: Plus,
   delete: Trash2,
+  add_column: Columns3,
+  delete_column: Columns3,
 };
 
 function headline(preview: ActionPreview): string {
@@ -23,6 +25,10 @@ function headline(preview: ActionPreview): string {
       return `${rows} will be deleted`;
     case "update":
       return `${rows} will change`;
+    case "add_column":
+      return "A new empty column will be added";
+    case "delete_column":
+      return "The column is hidden and its values are kept, so Undo brings it back";
   }
 }
 
@@ -116,8 +122,9 @@ export function PreviewCard({
   onCancel: () => void;
 }) {
   const Icon = KIND_ICON[preview.plan.kind];
-  const isDelete = preview.plan.kind === "delete";
-  const actionable = preview.affected > 0;
+  const isSchema = preview.plan.kind === "add_column" || preview.plan.kind === "delete_column";
+  const isDelete = preview.plan.kind === "delete" || preview.plan.kind === "delete_column";
+  const actionable = isSchema || preview.affected > 0;
   const shown = preview.changes.length;
 
   return (
@@ -137,9 +144,9 @@ export function PreviewCard({
         </div>
       </div>
 
-      {actionable ? <DiffView preview={preview} columns={columns} /> : null}
+      {actionable && !isSchema ? <DiffView preview={preview} columns={columns} /> : null}
 
-      {preview.truncated || shown < preview.affected ? (
+      {!isSchema && (preview.truncated || shown < preview.affected) ? (
         <p className="text-xs text-muted-foreground">
           Showing the first {shown} of {rowsLabel(preview.affected)}. All of them will be changed if you confirm.
         </p>

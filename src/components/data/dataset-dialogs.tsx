@@ -76,7 +76,7 @@ function RenameForm({
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-4">
+    <form method="post" onSubmit={submit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>Rename spreadsheet</DialogTitle>
         <DialogDescription>Pick a name you will recognise. This does not change your original file.</DialogDescription>

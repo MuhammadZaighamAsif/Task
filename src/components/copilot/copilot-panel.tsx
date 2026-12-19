@@ -33,6 +33,7 @@ import {
   type CopilotMessage,
 } from "./storage";
 import { HistoryPanel } from "./history-panel";
+import { ThinkingIndicator } from "./thinking-indicator";
 import { SheetPicker, type SheetChoice } from "./sheet-picker";
 import { GENERAL_SUGGESTIONS, buildSuggestions, type Suggestion } from "./suggestions";
 import { useChatThreads } from "./use-chat-threads";
@@ -230,6 +231,7 @@ export function CopilotPanel({
       const controller = new AbortController();
       abortRef.current = controller;
       stickRef.current = true;
+      const startedAt = performance.now();
       setSending(true);
       setError(null);
 
@@ -265,6 +267,7 @@ export function CopilotPanel({
             ...(reply.result ? { result: reply.result } : {}),
             ...(reply.parts ? { parts: reply.parts } : {}),
             ...(reply.preview ? { preview: reply.preview, previewState: "pending" as const } : {}),
+            tookMs: Math.round(performance.now() - startedAt),
           };
           setMessages((current) => [...current, message].slice(-MAX_STORED_MESSAGES));
           if (reply.usage) onUsage(reply.usage);
@@ -378,7 +381,12 @@ export function CopilotPanel({
         const done: CopilotMessage = {
           id: newId(),
           role: "assistant",
-          content: `Done: ${rowsLabel(affected)} ${applyVerb(preview.plan.kind)}.`,
+          content:
+            preview.plan.kind === "add_column"
+              ? "Done: the column was added."
+              : preview.plan.kind === "delete_column"
+                ? "Done: the column was deleted."
+                : `Done: ${rowsLabel(affected)} ${applyVerb(preview.plan.kind)}.`,
           undo: { changeId: body.changeId, state: "available" },
         };
         setMessages((current) =>
@@ -588,12 +596,7 @@ export function CopilotPanel({
           </div>
 
           <div role="status" aria-live="polite" className={cn(!sending && "sr-only")}>
-            {sending ? (
-              <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-                <AssistantAvatar />
-                <span className="motion-safe:animate-pulse">Thinking…</span>
-              </div>
-            ) : null}
+            {sending ? <ThinkingIndicator /> : null}
           </div>
 
           {showRetry ? (

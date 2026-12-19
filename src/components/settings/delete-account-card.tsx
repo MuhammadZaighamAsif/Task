@@ -110,7 +110,7 @@ export function DeleteAccountCard({
 
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
-          <form onSubmit={onConfirm} className="grid gap-4" aria-busy={pending}>
+          <form method="post" onSubmit={onConfirm} className="grid gap-4" aria-busy={pending}>
             <DialogHeader>
               <DialogTitle>Delete your account?</DialogTitle>
               <DialogDescription>

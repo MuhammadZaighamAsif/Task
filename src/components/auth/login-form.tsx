@@ -56,7 +56,7 @@ export function LoginForm({ destination, initialError }: { destination: string; 
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5" aria-busy={loading}>
+    <form method="post" ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5" aria-busy={loading}>
       <FormErrorSummary errors={errors} fields={[
           { id: "email", label: "Email" },
           { id: "password", label: "Password" },

@@ -35,7 +35,7 @@ export function EditableName({ name, onSave }: { name: string; onSave: (name: st
             setValue(name);
             setEditing(true);
           }}
-          className="group flex max-w-full items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="group flex min-h-11 max-w-full items-center gap-2 rounded-md text-left outline-none sm:min-h-0 focus-visible:ring-2 focus-visible:ring-ring/60"
           aria-label={`${name}. Rename spreadsheet`}
           title="Click to rename"
         >
