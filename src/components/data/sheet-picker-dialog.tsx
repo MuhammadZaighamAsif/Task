@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import type { SheetSummary } from "@/lib/data/parse";
 import { cn } from "@/lib/utils";
 import { pluralize } from "./format";
-import { defaultSelection, importableSheets, sheetBlock, toggleSheet, visibleSheets } from "./sheet-selection";
+import { defaultCandidates, defaultSelection, importableSheets, sheetBlock, toggleSheet, visibleSheets } from "./sheet-selection";
 
 export type PendingWorkbook = {
   fileName: string;
@@ -48,18 +48,22 @@ function PickerBody({ pending, onConfirm, onCancel }: { pending: PendingWorkbook
   const shown = visibleSheets(sheets);
   const emptyNames = sheets.filter((s) => s.status === "empty").map((s) => s.name);
   const importable = importableSheets(sheets, rowLimit);
+  // Hidden sheets are listed but start unticked, so "everything" means the ones in plain view.
+  const candidates = defaultCandidates(sheets, rowLimit);
+  const hiddenCount = shown.filter((s) => s.hidden).length;
   const [selected, setSelected] = useState(() => defaultSelection(sheets, rowLimit, remaining));
   const full = selected.length >= remaining;
-  const clipped = importable.length > remaining;
-  const allSelected = selected.length === Math.min(importable.length, remaining) && selected.length > 0;
+  const clipped = candidates.length > remaining;
+  const everything = defaultSelection(sheets, rowLimit, remaining);
+  const allSelected = selected.length > 0 && selected.length === everything.length && everything.every((name) => selected.includes(name));
 
   return (
     <>
       <DialogHeader className="pr-8">
         <DialogTitle>Choose the sheets to import</DialogTitle>
         <DialogDescription>
-          <span className="font-medium text-foreground">{pending.fileName}</span> has {shown.length} sheets with data. Each sheet you pick becomes its own
-          spreadsheet.
+          <span className="font-medium text-foreground">{pending.fileName}</span> has {shown.length} sheets with data
+          {hiddenCount > 0 ? ` (${hiddenCount} hidden in the workbook, so not ticked)` : ""}. Each sheet you pick becomes its own spreadsheet.
         </DialogDescription>
       </DialogHeader>
 
@@ -72,7 +76,7 @@ function PickerBody({ pending, onConfirm, onCancel }: { pending: PendingWorkbook
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => setSelected(allSelected ? [] : defaultSelection(sheets, rowLimit, remaining))}
+            onClick={() => setSelected(allSelected ? [] : everything)}
             className="h-9 sm:h-7"
           >
             {allSelected ? "Clear selection" : "Select all"}
@@ -83,10 +87,12 @@ function PickerBody({ pending, onConfirm, onCancel }: { pending: PendingWorkbook
           <p className="flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm text-foreground">
             <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
             <span>
-              Your plan has room for {pluralize(remaining, "more spreadsheet")}.{" "}
+              Your plan has room for {pluralize(remaining, "more spreadsheet")}, so {remaining} of these {candidates.length} sheets can be imported now. Pick
+              the ones you want, or{" "}
               <Link href="/pricing" className={UPGRADE_LINK}>
-                Upgrade for more spreadsheets
+                upgrade to Pro to import them all
               </Link>
+              .
             </span>
           </p>
         ) : null}
@@ -113,6 +119,7 @@ function PickerBody({ pending, onConfirm, onCancel }: { pending: PendingWorkbook
                     <span className="flex items-center gap-1.5 font-medium text-foreground">
                       <FileSpreadsheet aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                       <span className="truncate">{sheet.name}</span>
+                      {sheet.hidden ? <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[0.7rem] font-normal text-muted-foreground">Hidden</span> : null}
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {block === "unusable"
@@ -148,6 +155,7 @@ function PickerBody({ pending, onConfirm, onCancel }: { pending: PendingWorkbook
             Skipping {pluralize(emptyNames.length, "empty sheet")}: {emptyNames.join(", ")}.
           </p>
         ) : null}
+        <p className="text-xs text-muted-foreground">Formulas are imported as their current values. Colours and other formatting aren&apos;t kept.</p>
       </div>
 
       <DialogFooter>

@@ -67,7 +67,11 @@ export async function parseSpreadsheet({ filename, bytes, maxRows }: ParseArgs):
   const kind = checkUpload(filename, bytes);
   if (kind === "csv") return tableToSheet(readCsv(bytes), maxRows);
   const workbook = await openWorkbook(bytes);
-  const sheet = workbook.worksheets.find((s) => s.actualRowCount > 0) ?? workbook.worksheets[0];
+  // A hidden tab is only used when nothing visible has data.
+  const sheet =
+    workbook.worksheets.find((s) => s.actualRowCount > 0 && s.state === "visible") ??
+    workbook.worksheets.find((s) => s.actualRowCount > 0) ??
+    workbook.worksheets[0];
   if (!sheet || sheet.actualRowCount === 0) {
     throw new ImportError("empty_file", "That workbook has no data on its first sheet.");
   }
@@ -89,6 +93,8 @@ export type SheetSummary = {
   headers: string[];
   preview: string[][];
   note?: string;
+  /** The sheet is hidden in the workbook (people hide helper and scratch tabs on purpose). */
+  hidden?: boolean;
 };
 
 function previewText(value: RawCell): string {
@@ -114,6 +120,18 @@ function summarizeTable(name: string, table: RawCell[][]): SheetSummary {
   }
 }
 
+function summarizeWorksheet(sheet: ExcelJS.Worksheet): SheetSummary {
+  if (sheet.actualRowCount === 0) {
+    return { name: sheet.name, status: "empty", rowCount: 0, columnCount: 0, headers: [], preview: [], note: "This sheet has no data." };
+  }
+  try {
+    return summarizeTable(sheet.name, readWorksheet(sheet, Number.POSITIVE_INFINITY));
+  } catch (e) {
+    if (!(e instanceof RowLimitError)) throw e;
+    return { name: sheet.name, status: "unusable", rowCount: e.used, columnCount: 0, headers: [], preview: [], note: "This sheet is too large to import." };
+  }
+}
+
 /**
  * List what is in an upload without keeping anything: every sheet of a workbook
  * (name, rows, columns, first rows), or the single table of a CSV.
@@ -122,16 +140,9 @@ export async function inspectSpreadsheet({ filename, bytes }: Omit<ParseArgs, "m
   const kind = checkUpload(filename, bytes);
   if (kind === "csv") return [summarizeTable(sheetNameFromFile(filename), readCsv(bytes))];
   const workbook = await openWorkbook(bytes);
-  return workbook.worksheets.map((sheet) => {
-    if (sheet.actualRowCount === 0) {
-      return { name: sheet.name, status: "empty", rowCount: 0, columnCount: 0, headers: [], preview: [], note: "This sheet has no data." } satisfies SheetSummary;
-    }
-    try {
-      return summarizeTable(sheet.name, readWorksheet(sheet, Number.POSITIVE_INFINITY));
-    } catch (e) {
-      if (!(e instanceof RowLimitError)) throw e;
-      return { name: sheet.name, status: "unusable", rowCount: e.used, columnCount: 0, headers: [], preview: [], note: "This sheet is too large to import." } satisfies SheetSummary;
-    }
+  return workbook.worksheets.map((sheet): SheetSummary => {
+    const summary = summarizeWorksheet(sheet);
+    return sheet.state === "visible" ? summary : { ...summary, hidden: true };
   });
 }
 

@@ -14,9 +14,9 @@ export function visibleSheets(sheets: SheetSummary[]): SheetSummary[] {
   return sheets.filter((s) => s.status !== "empty");
 }
 
-/** True when a workbook needs the picker: more than one sheet with data. */
+/** True when a workbook needs the picker: more than one sheet with data that is not hidden in the workbook. */
 export function needsPicker(sheets: SheetSummary[]): boolean {
-  return visibleSheets(sheets).length > 1;
+  return visibleSheets(sheets).filter((s) => !s.hidden).length > 1;
 }
 
 /** Names of sheets that can be imported, in workbook order. */
@@ -26,9 +26,15 @@ export function importableSheets(sheets: SheetSummary[], rowLimit: number): stri
     .map((s) => s.name);
 }
 
-/** Everything importable, up to the plan's room. */
+/** Sheets ticked to begin with: importable ones that are not hidden in the workbook. */
+export function defaultCandidates(sheets: SheetSummary[], rowLimit: number): string[] {
+  const hidden = new Set(sheets.filter((s) => s.hidden).map((s) => s.name));
+  return importableSheets(sheets, rowLimit).filter((name) => !hidden.has(name));
+}
+
+/** What is ticked to begin with, up to the plan's room. Hidden sheets are listed but left unticked. */
 export function defaultSelection(sheets: SheetSummary[], rowLimit: number, remaining: number): string[] {
-  return importableSheets(sheets, rowLimit).slice(0, Math.max(0, remaining));
+  return defaultCandidates(sheets, rowLimit).slice(0, Math.max(0, remaining));
 }
 
 /** Flip one sheet. Ticking past the plan's room is ignored. */
