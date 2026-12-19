@@ -38,6 +38,7 @@ import {
   type Column,
   type DataRow,
   type DatasetSummary,
+  type WorkbookTab,
   type RowActionPlan,
   type RowData,
   type SchemaActionPlan,
@@ -149,6 +150,30 @@ export async function listDatasets(supabase: Db): Promise<DatasetSummary[]> {
   return ((data ?? []) as DatasetDbRow[]).map(toSummary);
 }
 
+/**
+ * The tabs of the workbook a spreadsheet was imported with, in tab order. Empty when it is an ordinary
+ * spreadsheet, and also when the workbook columns are not in the database yet: tabs are a convenience, so
+ * a failed read never stops the sheet from opening.
+ */
+export async function listWorkbookTabs(supabase: Db, datasetId: string): Promise<WorkbookTab[]> {
+  if (!isUuid(datasetId)) return [];
+  const own = await supabase.from("datasets").select("workbook_id").eq("id", datasetId).maybeSingle<{ workbook_id: string | null }>();
+  if (own.error || !own.data?.workbook_id) return [];
+  const { data, error } = await supabase
+    .from("datasets")
+    .select("id, slug, name, tab_name, row_count, tab_position")
+    .eq("workbook_id", own.data.workbook_id)
+    .order("tab_position", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error || !data) return [];
+  return (data as { id: string; slug: string; name: string; tab_name: string | null; row_count: number | null }[]).map((row) => ({
+    id: row.id,
+    slug: row.slug,
+    label: row.tab_name?.trim() || row.name,
+    rowCount: row.row_count ?? 0,
+  }));
+}
+
 export async function countDatasets(supabase: Db): Promise<number> {
   const { count, error } = await supabase.from("datasets").select("id", { count: "exact", head: true });
   if (error) fail("countDatasets", error);
@@ -186,7 +211,17 @@ async function refreshRowCount(supabase: Db, datasetId: string, knownCount?: num
 /** Create a dataset with its rows and an "import" change record. Cleans up if anything fails. */
 export async function createDatasetFromRows(
   supabase: Db,
-  args: { ownerId: string; name: string; sourceFilename: string | null; columns: Column[]; rows: RowData[]; summary: string; actor?: ChangeActor },
+  args: {
+    ownerId: string;
+    name: string;
+    sourceFilename: string | null;
+    columns: Column[];
+    rows: RowData[];
+    summary: string;
+    actor?: ChangeActor;
+    /** Set when this sheet is one tab of a workbook imported with several sheets. */
+    workbook?: { id: string; tabName: string; position: number };
+  },
 ): Promise<string> {
   const name = args.name.slice(0, 120);
   const base = slugify(name);
@@ -204,6 +239,8 @@ export async function createDatasetFromRows(
         source_filename: args.sourceFilename?.slice(0, 255) ?? null,
         columns: args.columns,
         row_count: args.rows.length,
+        // Only sent for a workbook import, so ordinary imports do not depend on the workbook columns existing yet.
+        ...(args.workbook ? { workbook_id: args.workbook.id, tab_name: args.workbook.tabName.slice(0, 120), tab_position: args.workbook.position } : {}),
       })
       .select("id")
       .single<{ id: string }>();

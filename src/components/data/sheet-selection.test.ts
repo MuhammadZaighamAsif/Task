@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SheetSummary } from "@/lib/data/parse";
-import { defaultCandidates, defaultSelection, importableSheets, needsPicker, sheetBlock, toggleSheet, visibleSheets } from "./sheet-selection";
+import { defaultCandidates, defaultSelection, importableSheets, isPickOne, needsPicker, sheetBlock, toggleSheet, visibleSheets } from "./sheet-selection";
 
 const sheet = (name: string, status: SheetSummary["status"], rowCount: number): SheetSummary => ({
   name,
@@ -46,7 +46,16 @@ describe("sheet selection", () => {
 
   it("toggles but never past the room", () => {
     expect(toggleSheet(["A"], "B", 2)).toEqual(["A", "B"]);
-    expect(toggleSheet(["A"], "B", 1)).toEqual(["A"]);
-    expect(toggleSheet(["A", "B"], "A", 1)).toEqual(["B"]);
+    expect(toggleSheet(["A"], "C", 2)).toEqual(["A", "C"]);
+    expect(toggleSheet(["A", "B"], "C", 2)).toEqual(["A", "B"]);
+    expect(toggleSheet(["A", "B"], "A", 3)).toEqual(["B"]);
+  });
+
+  it("with room for one spreadsheet, choosing another tab swaps it in", () => {
+    expect(isPickOne(1)).toBe(true);
+    expect(isPickOne(2)).toBe(false);
+    expect(toggleSheet(["A"], "B", 1)).toEqual(["B"]);
+    expect(toggleSheet([], "B", 1)).toEqual(["B"]);
+    expect(toggleSheet(["B"], "B", 1)).toEqual([]);
   });
 });

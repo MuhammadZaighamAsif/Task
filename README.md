@@ -84,6 +84,7 @@ npm run dev                   # http://localhost:3000
    - `20261218140000_dataset_slugs.sql`: readable spreadsheet URLs (`/dashboard/data/customers-and-invoices`); fills a `slug` for existing datasets. Required by the current code.
    - `20261219100000_chat_threads.sql`: saved assistant conversations (History). Without it the assistant still works and History shows "unavailable".
    - `20261219110000_trial_and_reports.sql`: trial tracking and the weekly-report opt-in on `profiles`. Without it the trial is not offered and the weekly report stays off.
+   - `20261219130000_workbook_tabs.sql`: `workbook_id`, `tab_name` and `tab_position` on `datasets`, so the sheets of one imported workbook show as tabs and the assistant can see the other tabs. Without it everything still works, but importing several sheets at once from one workbook fails.
 3. Auth → URL Configuration: set the Site URL (`http://localhost:3000`) and add `<your-url>/auth/callback` to the redirect URLs.
 
 ### 2. Gemini

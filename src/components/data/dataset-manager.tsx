@@ -48,6 +48,7 @@ import type {
   HealthIssue,
   HealthReport,
   RowData,
+  WorkbookTab,
 } from "@/lib/data/types";
 import type { Plan } from "@/lib/plans";
 import { AddRowSheet } from "./add-row-sheet";
@@ -70,6 +71,7 @@ import {
 import { datasetPath } from "@/lib/data/slug";
 import { SheetTips } from "./sheet-tips";
 import { DeleteColumnDialog } from "./delete-column-dialog";
+import { WorkbookTabs } from "./workbook-tabs";
 import { ColumnDialog, NEW_COLUMN, type ColumnDialogState } from "./column-dialog";
 import { DataTable } from "./data-table";
 import { EditableName } from "./editable-name";
@@ -90,9 +92,12 @@ export function DatasetManager({
   dataset: initial,
   plan,
   initialRows,
+  tabs = [],
 }: {
   dataset: DatasetSummary;
   plan: Plan;
+  /** The other sheets of the workbook this one was imported with (empty for an ordinary spreadsheet). */
+  tabs?: WorkbookTab[];
   /** The first page of rows, read on the server so the table is filled on first paint. */
   initialRows?: InitialRows;
 }) {
@@ -778,6 +783,8 @@ export function DatasetManager({
           <SheetTips />
         </>
       )}
+
+      <WorkbookTabs tabs={tabs} currentId={id} />
 
       <FilterChips columns={columns} chips={table.chips} match={table.match} onRemove={table.removeChip} onClear={table.clearFilters} />
 

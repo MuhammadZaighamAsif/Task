@@ -3,11 +3,12 @@ import { ImportError, RowLimitError } from "./errors";
 import { failureForAll, saveParsedSheets, sheetDatasetName } from "./import-sheets";
 import type { SheetResult } from "./parse";
 
-const created: { name: string; rows: number }[] = [];
+type Workbook = { id: string; tabName: string; position: number };
+const created: { name: string; rows: number; workbook?: Workbook }[] = [];
 vi.mock("./store", () => ({
   countDatasets: vi.fn(),
-  createDatasetFromRows: vi.fn(async (_db: unknown, args: { name: string; rows: unknown[] }) => {
-    created.push({ name: args.name, rows: args.rows.length });
+  createDatasetFromRows: vi.fn(async (_db: unknown, args: { name: string; rows: unknown[]; workbook?: Workbook }) => {
+    created.push({ name: args.name, rows: args.rows.length, workbook: args.workbook });
     return `id-${created.length}`;
   }),
 }));
@@ -40,6 +41,28 @@ describe("saveParsedSheets", () => {
     });
     expect(out.datasets.map((d) => d.name)).toEqual(["book - Orders", "book - Stock"]);
     expect(out.skipped).toEqual([{ sheet: "Notes", message: '"Notes" has no data, so we skipped it.' }]);
+  });
+
+  it("links the tabs of a multi-sheet import into one workbook, in tab order", async () => {
+    created.length = 0;
+    await saveParsedSheets({} as never, {
+      ownerId: "u1",
+      filename: "book.xlsx",
+      multiple: true,
+      results: [ok("Customers"), { name: "Notes", error: new ImportError("empty_file", "no data") }, ok("Orders")],
+    });
+    expect(created).toHaveLength(2);
+    expect(created[0].workbook).toMatchObject({ tabName: "Customers", position: 0 });
+    expect(created[1].workbook).toMatchObject({ tabName: "Orders", position: 1 });
+    expect(created[0].workbook?.id).toBeTruthy();
+    expect(created[0].workbook?.id).toBe(created[1].workbook?.id);
+  });
+
+  it("does not make a workbook of a single sheet", async () => {
+    created.length = 0;
+    await saveParsedSheets({} as never, { ownerId: "u1", filename: "book.xlsx", multiple: true, results: [ok("Orders")] });
+    await saveParsedSheets({} as never, { ownerId: "u1", filename: "list.csv", multiple: false, results: [ok("list")] });
+    expect(created.every((c) => c.workbook === undefined)).toBe(true);
   });
 
   it("throws the sheet's own error when the only sheet fails", async () => {

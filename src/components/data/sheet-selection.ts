@@ -37,8 +37,14 @@ export function defaultSelection(sheets: SheetSummary[], rowLimit: number, remai
   return defaultCandidates(sheets, rowLimit).slice(0, Math.max(0, remaining));
 }
 
-/** Flip one sheet. Ticking past the plan's room is ignored. */
+/** Room for exactly one more spreadsheet (the Free plan): the person picks one tab, so choosing another swaps it in. */
+export function isPickOne(remaining: number): boolean {
+  return remaining === 1;
+}
+
+/** Flip one sheet. With room for one, choosing a sheet replaces the choice; otherwise ticking past the room is ignored. */
 export function toggleSheet(selected: string[], name: string, remaining: number): string[] {
+  if (isPickOne(remaining)) return selected.includes(name) ? [] : [name];
   if (selected.includes(name)) return selected.filter((n) => n !== name);
   return selected.length >= remaining ? selected : [...selected, name];
 }

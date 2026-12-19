@@ -70,6 +70,7 @@ Done when: a redeploy finishes and the site loads. The Supabase publishable URL 
 1. SQL editor (or `npx supabase db push`): apply every file in `supabase/migrations/` **in order**. The last two matter for launch:
    - `20261219100000_chat_threads.sql`: saved assistant conversations (without it History says "unavailable").
    - `20261219110000_trial_and_reports.sql`: the 7-day trial and the weekly-report opt-in (without it the trial is not offered and reports stay off).
+   - `20261219130000_workbook_tabs.sql`: links the tabs of a multi-sheet import (tab strip, and the assistant seeing the other tabs). Without it everything still works, but importing several sheets from one workbook fails.
 2. Confirm Row Level Security is on for every table (Table editor shows an "RLS enabled" badge).
 
 ### Auth URLs

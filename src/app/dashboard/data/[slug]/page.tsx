@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { DatasetManager } from "@/components/data/dataset-manager";
 import { datasetPath, isSlug } from "@/lib/data/slug";
-import { getDataset, getDatasetBySlug, isUuid, queryRowsPage } from "@/lib/data/store";
+import { getDataset, getDatasetBySlug, isUuid, listWorkbookTabs, queryRowsPage } from "@/lib/data/store";
 import { TABLE_PAGE_SIZE } from "@/lib/data/types";
 import { getViewer } from "@/lib/entitlements";
 import { createClient } from "@/lib/supabase/server";
@@ -26,12 +26,17 @@ export default async function DatasetPage({ params }: { params: Promise<{ slug: 
   if (byId) redirect(datasetPath(dataset.slug));
 
   // A failed first-page read is not fatal: the table fetches its rows itself.
-  const firstPage = await queryRowsPage(supabase, { datasetId: dataset.id, offset: 0, limit: TABLE_PAGE_SIZE }).catch(() => null);
+  // The tabs of its workbook (if it has one) are read alongside.
+  const [firstPage, tabs] = await Promise.all([
+    queryRowsPage(supabase, { datasetId: dataset.id, offset: 0, limit: TABLE_PAGE_SIZE }).catch(() => null),
+    listWorkbookTabs(supabase, dataset.id).catch(() => []),
+  ]);
 
   return (
     <DatasetManager
       dataset={dataset}
       plan={viewer.plan}
+      tabs={tabs}
       initialRows={firstPage ? { rows: firstPage.rows, total: firstPage.total, pageSize: TABLE_PAGE_SIZE } : undefined}
     />
   );

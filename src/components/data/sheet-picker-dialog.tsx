@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import type { SheetSummary } from "@/lib/data/parse";
 import { cn } from "@/lib/utils";
 import { pluralize } from "./format";
-import { defaultCandidates, defaultSelection, importableSheets, sheetBlock, toggleSheet, visibleSheets } from "./sheet-selection";
+import { defaultCandidates, defaultSelection, importableSheets, isPickOne, sheetBlock, toggleSheet, visibleSheets } from "./sheet-selection";
 
 export type PendingWorkbook = {
   fileName: string;
@@ -52,6 +52,8 @@ function PickerBody({ pending, onConfirm, onCancel }: { pending: PendingWorkbook
   const candidates = defaultCandidates(sheets, rowLimit);
   const hiddenCount = shown.filter((s) => s.hidden).length;
   const [selected, setSelected] = useState(() => defaultSelection(sheets, rowLimit, remaining));
+  // Free plan: room for one spreadsheet, so the tabs are radio choices ("pick the one you want") instead of ticks.
+  const pickOne = isPickOne(remaining);
   const full = selected.length >= remaining;
   const clipped = candidates.length > remaining;
   const everything = defaultSelection(sheets, rowLimit, remaining);
@@ -60,37 +62,36 @@ function PickerBody({ pending, onConfirm, onCancel }: { pending: PendingWorkbook
   return (
     <>
       <DialogHeader className="pr-8">
-        <DialogTitle>Choose the sheets to import</DialogTitle>
+        <DialogTitle>{pickOne ? "Choose the sheet to import" : "Choose the sheets to import"}</DialogTitle>
         <DialogDescription>
           <span className="font-medium text-foreground">{pending.fileName}</span> has {shown.length} sheets with data
-          {hiddenCount > 0 ? ` (${hiddenCount} hidden in the workbook, so not ticked)` : ""}. Each sheet you pick becomes its own spreadsheet.
+          {hiddenCount > 0 ? ` (${hiddenCount} hidden in the workbook${pickOne ? "" : ", so not ticked"})` : ""}.{" "}
+          {pickOne
+            ? "Your plan has room for one spreadsheet, so pick the sheet you want."
+            : "The ones you pick open together as one workbook, with a tab for each sheet."}
         </DialogDescription>
       </DialogHeader>
 
       <div className="flex min-h-0 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground" aria-live="polite">
-            {pluralize(selected.length, "sheet")} selected
+            {pickOne ? (selected.length === 0 ? "Pick one sheet" : `Importing "${selected[0]}"`) : `${pluralize(selected.length, "sheet")} selected`}
           </p>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setSelected(allSelected ? [] : everything)}
-            className="h-9 sm:h-7"
-          >
-            {allSelected ? "Clear selection" : "Select all"}
-          </Button>
+          {pickOne ? null : (
+            <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(allSelected ? [] : everything)} className="h-9 sm:h-7">
+              {allSelected ? "Clear selection" : "Select all"}
+            </Button>
+          )}
         </div>
 
         {clipped ? (
           <p className="flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm text-foreground">
             <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
             <span>
-              Your plan has room for {pluralize(remaining, "more spreadsheet")}, so {remaining} of these {candidates.length} sheets can be imported now. Pick
-              the ones you want, or{" "}
+              Your plan has room for {pluralize(remaining, "more spreadsheet")}, so {remaining} of these {candidates.length} sheets can be imported now.{" "}
+              {pickOne ? "Choose the one you want, or " : "Pick the ones you want, or "}
               <Link href="/pricing" className={UPGRADE_LINK}>
-                upgrade to Pro to import them all
+                upgrade to Pro to import them all as one workbook
               </Link>
               .
             </span>
@@ -101,7 +102,7 @@ function PickerBody({ pending, onConfirm, onCancel }: { pending: PendingWorkbook
           {shown.map((sheet) => {
             const block = sheetBlock(sheet, rowLimit);
             const checked = selected.includes(sheet.name);
-            const beyondPlan = !block && !checked && full;
+            const beyondPlan = !block && !checked && full && !pickOne;
             const disabled = block !== null || beyondPlan;
             const id = `sheet-${shown.indexOf(sheet)}`;
             return (
@@ -109,7 +110,8 @@ function PickerBody({ pending, onConfirm, onCancel }: { pending: PendingWorkbook
                 <label htmlFor={id} className={cn("flex min-h-11 items-start gap-3 p-3", disabled ? "cursor-not-allowed" : "cursor-pointer")}>
                   <input
                     id={id}
-                    type="checkbox"
+                    type={pickOne ? "radio" : "checkbox"}
+                    name={pickOne ? "sheet-to-import" : undefined}
                     checked={checked}
                     disabled={disabled}
                     onChange={() => setSelected((current) => toggleSheet(current, sheet.name, remaining))}

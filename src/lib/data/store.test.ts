@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AlreadyUndoneError, NotUndoableError, NothingToChangeError, PlanError, RowLimitError, StalePreviewError } from "./errors";
 import { ROW_ID_COLUMN } from "./engine";
-import { applyAction, applyActionDetailed, buildPreview, createDatasetFromRows, getDataset, getDatasetBySlug, loadAllRows, loadFirstRows, undoChange, updateDataset, type Db } from "./store";
+import { applyAction, applyActionDetailed, buildPreview, createDatasetFromRows, getDataset, getDatasetBySlug, listWorkbookTabs, loadAllRows, loadFirstRows, undoChange, updateDataset, type Db } from "./store";
 import type { Column, RowData } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -571,5 +571,44 @@ describe("store: preview fingerprint", () => {
   it("does not check anything when no fingerprint is sent", async () => {
     const { db, datasetId } = await setup();
     await expect(applyAction(db, { ...base, datasetId, plan: { kind: "update", where: unpaid, set: { status: "Overdue" } } })).resolves.toBeTruthy();
+  });
+});
+
+describe("store: workbook tabs", () => {
+  async function importTab(db: Db, name: string, workbook?: { id: string; tabName: string; position: number }) {
+    return createDatasetFromRows(db, { ownerId: "owner", name, sourceFilename: "book.xlsx", columns, rows: seed, summary: "Imported", ...(workbook ? { workbook } : {}) });
+  }
+
+  it("lists the tabs of a workbook in tab order, from any one of them", async () => {
+    const f = fakeDb("pro");
+    const wb = randomUUID();
+    const orders = await importTab(f.db, "Book - Orders", { id: wb, tabName: "Orders", position: 1 });
+    const customers = await importTab(f.db, "Book - Customers", { id: wb, tabName: "Customers", position: 0 });
+    await importTab(f.db, "Unrelated");
+    for (const from of [orders, customers]) {
+      const tabs = await listWorkbookTabs(f.db, from);
+      expect(tabs.map((t) => [t.id, t.label, t.rowCount])).toEqual([
+        [customers, "Customers", seed.length],
+        [orders, "Orders", seed.length],
+      ]);
+    }
+  });
+
+  it("gives no tabs to an ordinary spreadsheet, an unknown id, or a failed read", async () => {
+    const f = fakeDb("pro");
+    const plain = await importTab(f.db, "Plain");
+    expect(await listWorkbookTabs(f.db, plain)).toEqual([]);
+    expect(await listWorkbookTabs(f.db, randomUUID())).toEqual([]);
+    expect(await listWorkbookTabs(f.db, "not-an-id")).toEqual([]);
+    const broken = fakeDb("pro", (table, op) => table === "datasets" && op === "select");
+    expect(await listWorkbookTabs(broken.db, randomUUID())).toEqual([]);
+  });
+
+  it("falls back to the spreadsheet's name when a tab has no name of its own", async () => {
+    const f = fakeDb("pro");
+    const wb = randomUUID();
+    const first = await importTab(f.db, "Book - Sheet 1", { id: wb, tabName: "  ", position: 0 });
+    await importTab(f.db, "Book - Sheet 2", { id: wb, tabName: "Two", position: 1 });
+    expect((await listWorkbookTabs(f.db, first)).map((t) => t.label)).toEqual(["Book - Sheet 1", "Two"]);
   });
 });
