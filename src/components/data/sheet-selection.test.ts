@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SheetSummary } from "@/lib/data/parse";
-import { defaultSelection, importableSheets, needsPicker, sheetBlock, toggleSheet, visibleSheets } from "./sheet-selection";
+import { defaultCandidates, defaultSelection, importableSheets, needsPicker, sheetBlock, toggleSheet, visibleSheets } from "./sheet-selection";
 
 const sheet = (name: string, status: SheetSummary["status"], rowCount: number): SheetSummary => ({
   name,
@@ -32,6 +32,16 @@ describe("sheet selection", () => {
     expect(defaultSelection(sheets, 500, 100)).toEqual(["A", "B"]);
     expect(defaultSelection(sheets, 500, 1)).toEqual(["A"]);
     expect(defaultSelection(sheets, 500, 0)).toEqual([]);
+  });
+
+  it("leaves sheets hidden in the workbook unticked, and does not ask because of them", () => {
+    const withHidden = [sheet("A", "ready", 10), { ...sheet("Scratch", "ready", 4), hidden: true }];
+    expect(needsPicker(withHidden)).toBe(false);
+    expect(needsPicker([...withHidden, sheet("B", "ready", 2)])).toBe(true);
+    expect(defaultCandidates([...withHidden, sheet("B", "ready", 2)], 500)).toEqual(["A", "B"]);
+    expect(defaultSelection([...withHidden, sheet("B", "ready", 2)], 500, 100)).toEqual(["A", "B"]);
+    // Still importable when the person ticks it.
+    expect(importableSheets(withHidden, 500)).toEqual(["A", "Scratch"]);
   });
 
   it("toggles but never past the room", () => {

@@ -182,6 +182,30 @@ describe("multi-sheet workbooks", () => {
     expect(sheets[3].note).toBeTruthy();
   });
 
+  async function hiddenTabBytes(): Promise<Uint8Array> {
+    const wb = new ExcelJS.Workbook();
+    const scratch = wb.addWorksheet("Scratch", { state: "hidden" });
+    scratch.addRow(["Tmp", "Calc"]);
+    scratch.addRow(["x", 1]);
+    const real = wb.addWorksheet("Customers");
+    real.addRow(["Name", "City"]);
+    real.addRow(["Ayesha", "Lahore"]);
+    return new Uint8Array((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+  }
+
+  it("marks tabs that are hidden in the workbook", async () => {
+    const sheets = await inspectSpreadsheet({ filename: "book.xlsx", bytes: await hiddenTabBytes() });
+    expect(sheets.map((s) => [s.name, s.hidden === true])).toEqual([
+      ["Scratch", true],
+      ["Customers", false],
+    ]);
+  });
+
+  it("imports the visible tab, not a hidden one that comes first", async () => {
+    const results = await parseSelectedSheets({ filename: "book.xlsx", bytes: await hiddenTabBytes(), maxRows: 100 });
+    expect("sheet" in results[0] && results[0].sheet.headers).toEqual(["Name", "City"]);
+  });
+
   it("inspects a csv as one sheet and applies the same upload checks", async () => {
     const sheets = await inspectSpreadsheet({ filename: "list.csv", bytes: enc("a,b\n1,2\n3,4\n") });
     expect(sheets).toHaveLength(1);

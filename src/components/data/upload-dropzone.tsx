@@ -117,7 +117,11 @@ export function UploadDropzone({ state, error, onFile, compact = false, inputRef
                   <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">.csv</span>
                   <span>up to 5 MB, one file at a time</span>
                 </span>
-                {compact ? null : <span>Put your column names in the first row. If a workbook has several sheets, you choose which to import.</span>}
+                {compact ? null : (
+                  <span>
+                    Put your column names in the first row. If a workbook has several sheets, you choose which to import. Formulas become their current values; formatting isn&apos;t kept.
+                  </span>
+                )}
               </span>
             </span>
           </>
