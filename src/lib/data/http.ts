@@ -95,8 +95,14 @@ export async function authorizeDatasetRead<T = undefined>(
 ): Promise<({ ok: true; dataset: DatasetSummary; extra: T; supabase: Db }) | { ok: false; response: NextResponse }> {
   const supabase = await createClient();
   try {
-    const [userId, dataset, more] = await Promise.all([getSignedInUserId(), getDataset(supabase, id), extra ? extra(supabase) : Promise.resolve(undefined as T)]);
-    if (!userId) return { ok: false, response: json(UNAUTHENTICATED, 401) };
+    // allSettled: a signed-out caller can make the table reads fail, and that must answer 401, not 500.
+    const [userRes, datasetRes, moreRes] = await Promise.allSettled([getSignedInUserId(), getDataset(supabase, id), extra ? extra(supabase) : Promise.resolve(undefined as T)]);
+    if (userRes.status === "rejected") throw userRes.reason;
+    if (!userRes.value) return { ok: false, response: json(UNAUTHENTICATED, 401) };
+    if (datasetRes.status === "rejected") throw datasetRes.reason;
+    if (moreRes.status === "rejected") throw moreRes.reason;
+    const dataset = datasetRes.value;
+    const more = moreRes.value;
     if (!dataset) return { ok: false, response: json({ error: "not_found", message: "We couldn't find that dataset." }, 404) };
     return { ok: true, supabase, dataset, extra: more };
   } catch (e) {

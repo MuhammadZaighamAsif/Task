@@ -280,6 +280,14 @@ export async function updateDataset(
       if (c.label.trim().length < 1 || c.label.trim().length > 80) throw new PlanError("Column names should be between 1 and 80 characters.");
       if (!(COLUMN_TYPES as readonly string[]).includes(c.type)) throw new PlanError("That column type isn't supported.");
     }
+    // Two columns with the same name can't be told apart by people or by the assistant. Only a new or renamed column is held to this,
+    // so a sheet that arrived with repeated names can still be edited.
+    const labelOf = (c: { label: string }) => c.label.trim().toLowerCase();
+    for (const c of next) {
+      const before = dataset.columns.find((o) => o.key === c.key);
+      if (before && labelOf(before) === labelOf(c)) continue;
+      if (next.some((o) => o.key !== c.key && labelOf(o) === labelOf(c))) throw new PlanError(`There is already a column called "${c.label.trim()}". Choose a different name.`);
+    }
     const cleaned = next.map((c) => {
       const base = { key: c.key, label: c.label.trim(), type: c.type };
       // Only currency columns carry a currency; keep the stored one if the client omits it.
