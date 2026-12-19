@@ -48,6 +48,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { keys: ["Ctrl", "C"], label: "Copy the selected cells" },
       { keys: ["Ctrl", "X"], label: "Cut the selected cells" },
       { keys: ["Ctrl", "V"], label: "Paste, also from Google Sheets or Excel" },
+      { keys: ["Ctrl", "D"], label: "Fill down: copy the top cell of the selection into the cells below it" },
+      { keys: ["Right-click"], label: "Cut, copy, paste, fill down, clear, insert a column, delete the row" },
       { keys: ["Enter"], label: "Edit the cell, then finish and go down" },
       { keys: ["Tab"], label: "Finish the edit and go right" },
       { keys: ["Type"], label: "Replace what is in the cell" },

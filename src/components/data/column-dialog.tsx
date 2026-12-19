@@ -17,7 +17,8 @@ import { COLUMN_TYPES, type Column, type ColumnType } from "@/lib/data/types";
 import { SelectField } from "./field";
 import { COLUMN_TYPE_LABELS } from "./format";
 
-export type ColumnDialogState = { column: Column; mode: "rename" | "type" | "add" } | null;
+/** `at` (add only): where the new column goes (0 = first). Without it the column goes at the end. */
+export type ColumnDialogState = { column: Column; mode: "rename" | "type" | "add"; at?: number } | null;
 
 /** The placeholder the "add column" dialog starts from (the real key is made when it is saved). */
 export const NEW_COLUMN: Column = { key: "", label: "", type: "text" };

@@ -431,8 +431,10 @@ export function DatasetManager({
   async function saveColumn(column: Column, next: { label: string; type: ColumnType }): Promise<string | null> {
     if (column.key === NEW_COLUMN.key) {
       const added: Column = { key: uniqueColumnKey(next.label, dataset.columns.map((c) => c.key)), label: next.label, type: next.type };
+      // From the right-click menu the column goes beside the one that was clicked; otherwise at the end.
+      const at = Math.max(0, Math.min(columnDialog?.at ?? dataset.columns.length, dataset.columns.length));
       try {
-        const updated = await updateDataset(id, { columns: [...dataset.columns, added] });
+        const updated = await updateDataset(id, { columns: [...dataset.columns.slice(0, at), added, ...dataset.columns.slice(at)] });
         setDataset(updated);
         toast.success(`Added the ${next.label} column`);
         afterOwnWrite();
@@ -857,6 +859,7 @@ export function DatasetManager({
           onChangeColumnType={(column) => setColumnDialog({ column, mode: "type" })}
           onDeleteColumn={setColumnToDelete}
           onAddColumn={() => setColumnDialog({ column: NEW_COLUMN, mode: "add" })}
+          onInsertColumn={(at) => setColumnDialog({ column: NEW_COLUMN, mode: "add", at })}
           canAddRow={!flagged && !table.filtered && !table.hasMore && !table.error}
           onAddRow={(column, value) => void addRowFromGrid(column, value)}
         />

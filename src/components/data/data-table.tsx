@@ -1,12 +1,33 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronDown, ChevronsUpDown, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowLeftRight,
+  ArrowUp,
+  ChevronDown,
+  ChevronsUpDown,
+  ClipboardPaste,
+  Copy,
+  Eraser,
+  Loader2,
+  MessageSquare,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Scissors,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { CellEditor, type CellMove } from "./cell-editor";
 import { clampRange, inRange, isSingleCell, makeRange, rangeCellCount } from "./cell-range";
 import { parseClipboardText, toClipboardText } from "./clipboard";
+import { planFillDown } from "./fill-plan";
 import { planPaste, rangeToGrid } from "./paste-plan";
 import { COLUMN_TYPE_ICONS } from "./column-icons";
 import { cellHref, COLUMN_TYPE_LABELS, formatCell, isNumericType } from "./format";
@@ -54,6 +76,8 @@ type Props = {
   onDeleteColumn: (column: Column) => void;
   /** Opens the "add a column" dialog (the "+" header and the empty cells beside the data). */
   onAddColumn: () => void;
+  /** Add a column at this position (0 = first), from the right-click menu. */
+  onInsertColumn?: (index: number) => void;
   /** Show an empty row after the last one; typing into it adds a row. Only when the whole sheet is loaded. */
   canAddRow?: boolean;
   onAddRow?: (column: Column, value: CellValue) => void;
@@ -107,6 +131,7 @@ export function DataTable({
   onChangeColumnType,
   onDeleteColumn,
   onAddColumn,
+  onInsertColumn,
   canAddRow = false,
   onAddRow,
   gridlines = true,
@@ -119,6 +144,9 @@ export function DataTable({
   const [active, setActive] = useState<CellRef>({ row: 0, col: 0 });
   // The other corner of the selected block. It follows the active cell unless Shift or a drag is extending the block.
   const [anchor, setAnchor] = useState<CellRef>({ row: 0, col: 0 });
+  // The right-click menu: whether it is open, and the cell it was opened on.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuCell, setMenuCell] = useState<CellRef>({ row: 0, col: 0 });
   const keepAnchor = useRef(false);
   const dragging = useRef(false);
   // A finger tap edits straight away (there is no double-click on a phone); a mouse click only selects.
@@ -216,6 +244,12 @@ export function DataTable({
       setActive({ row: Math.max(0, rows.length - 1), col: lastCol });
       return;
     }
+    if (jump && !event.shiftKey && event.key.toLowerCase() === "d") {
+      // Fill down, as in Google Sheets (and never the browser's "bookmark this page").
+      event.preventDefault();
+      fillDown();
+      return;
+    }
     if (jump && !["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
     switch (event.key) {
       case "ArrowDown":
@@ -281,15 +315,26 @@ export function DataTable({
     return target instanceof HTMLElement && target.tagName === "TD" && target.dataset.row !== undefined;
   }
 
-  function onGridCopy(event: React.ClipboardEvent<HTMLTableSectionElement>, cut: boolean) {
-    if (!ownsClipboard(event)) return;
+  /** The text of the selected block for the clipboard, or null when nothing in it is a row of the table. */
+  function selectedText(): string | null {
     const grid = rangeToGrid(range, rows, columns);
-    if (grid.length === 0) return;
-    event.preventDefault();
-    event.clipboardData.setData("text/plain", toClipboardText(grid));
+    return grid.length === 0 ? null : toClipboardText(grid);
+  }
+
+  /** Tell the person what was copied; a cut also empties the block. */
+  function afterCopy(cut: boolean) {
     const cells = rangeCellCount({ ...range, r2: Math.min(range.r2, rows.length - 1) });
     if (cut) clearRange();
     toast(`${cut ? "Cut" : "Copied"} ${cells === 1 ? "1 cell" : `${cells.toLocaleString("en-US")} cells`}${cut ? " (press Ctrl+V to paste)" : ""}`, { duration: 1800 });
+  }
+
+  function onGridCopy(event: React.ClipboardEvent<HTMLTableSectionElement>, cut: boolean) {
+    if (!ownsClipboard(event)) return;
+    const text = selectedText();
+    if (text === null) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", text);
+    afterCopy(cut);
   }
 
   function onGridPaste(event: React.ClipboardEvent<HTMLTableSectionElement>) {
@@ -297,6 +342,141 @@ export function DataTable({
     const text = event.clipboardData.getData("text/plain");
     if (text === "") return;
     event.preventDefault();
+    pasteText(text);
+  }
+
+  /** Copy or cut from the right-click menu. The browser may refuse to touch the clipboard outside a key press. */
+  async function menuCopy(cut: boolean) {
+    const text = selectedText();
+    if (text === null) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      toast.error(`Your browser didn't allow that. Click a cell and press Ctrl+${cut ? "X" : "C"} instead.`);
+      return;
+    }
+    afterCopy(cut);
+  }
+
+  async function menuPaste() {
+    let text = "";
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      toast.error("Your browser didn't allow that. Click a cell and press Ctrl+V instead.");
+      return;
+    }
+    if (text === "") {
+      toast.info("The clipboard is empty.");
+      return;
+    }
+    pasteText(text);
+  }
+
+  /** Fill down (Ctrl+D): copy the top row of the selection down, or the row above into a single cell. */
+  function fillDown() {
+    const fills = planFillDown(range, rows, columns);
+    if (fills.length === 0) {
+      toast.info(rows.length === 0 || (!multi && range.r1 === 0) ? "Select the cells to fill, from the cell to copy down to the last one." : "Nothing to change: those cells already match.");
+      return;
+    }
+    const edits = fills.map((f) => ({ row: rows[f.rowIndex], column: f.column, value: f.value }));
+    if (onApplyCells) onApplyCells(edits);
+    else for (const edit of edits) onCommitCell(edit.row, edit.column, edit.value);
+    toast.success(`Filled down ${fills.length === 1 ? "1 cell" : `${fills.length.toLocaleString("en-US")} cells`}. Press Ctrl+S to save, or Ctrl+Z to undo.`, { duration: 4000 });
+  }
+
+  /**
+   * Right-click on a cell opens the menu for it. A click inside the selected block keeps the block; a click
+   * outside it selects that cell first, as Google Sheets does. Anywhere else (headers, the row numbers, the
+   * row buttons) the browser's own menu is left alone.
+   */
+  function onCellContextMenu(event: React.MouseEvent<HTMLDivElement> & { preventBaseUIHandler?: () => void }) {
+    const target = event.target instanceof Element ? event.target.closest("td") : null;
+    const r = target?.dataset.row === undefined ? NaN : Number(target.dataset.row);
+    const c = target?.dataset.col === undefined ? NaN : Number(target.dataset.col);
+    if (editing || initialLoading || !Number.isInteger(r) || !Number.isInteger(c) || r >= rows.length) {
+      event.preventBaseUIHandler?.();
+      return;
+    }
+    if (!inRange(range, r, c)) focusCell(r, c);
+    setMenuCell({ row: r, col: c });
+  }
+
+  /** The items of the right-click menu: what the selected block can do, and what the cell's row and column can do. */
+  function cellMenuItems() {
+    const cells = rangeCellCount({ ...range, r2: Math.min(range.r2, rows.length - 1) });
+    const column = columns[menuCell.col] ?? columns[activeCol];
+    const row = rows[menuCell.row];
+    const canFill = planFillDown(range, rows, columns).length > 0;
+    const hasContent = rangeToGrid(range, rows, columns).some((line) => line.some((text) => text !== ""));
+    const oneRow = range.r1 === range.r2;
+    const item = "min-h-9";
+    return (
+      <>
+        <DropdownMenuItem className={item} onClick={() => void menuCopy(true)}>
+          <Scissors aria-hidden="true" />
+          Cut
+          <DropdownMenuShortcut>Ctrl+X</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem className={item} onClick={() => void menuCopy(false)}>
+          <Copy aria-hidden="true" />
+          Copy
+          <DropdownMenuShortcut>Ctrl+C</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem className={item} onClick={() => void menuPaste()}>
+          <ClipboardPaste aria-hidden="true" />
+          Paste
+          <DropdownMenuShortcut>Ctrl+V</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className={item} disabled={!canFill} onClick={fillDown}>
+          <ArrowDownToLine aria-hidden="true" />
+          Fill down
+          <DropdownMenuShortcut>Ctrl+D</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem className={item} disabled={!hasContent} onClick={clearRange}>
+          <Eraser aria-hidden="true" />
+          {cells === 1 ? "Clear cell" : `Clear ${cells.toLocaleString("en-US")} cells`}
+          <DropdownMenuShortcut>Del</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        {onInsertColumn && column ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className={item} onClick={() => onInsertColumn(menuCell.col)}>
+              <Plus aria-hidden="true" />
+              Insert column to the left
+            </DropdownMenuItem>
+            <DropdownMenuItem className={item} onClick={() => onInsertColumn(menuCell.col + 1)}>
+              <Plus aria-hidden="true" />
+              Insert column to the right
+            </DropdownMenuItem>
+          </>
+        ) : null}
+        <DropdownMenuSeparator />
+        {row ? (
+          <DropdownMenuItem className={item} onClick={() => onAskAboutRow(row)}>
+            <MessageSquare aria-hidden="true" />
+            Ask AI about this row
+          </DropdownMenuItem>
+        ) : null}
+        {column ? (
+          <DropdownMenuItem className={item} onClick={() => onAskAboutColumn(column)}>
+            <Sparkles aria-hidden="true" />
+            Ask AI about the {column.label} column
+          </DropdownMenuItem>
+        ) : null}
+        {oneRow && row ? (
+          <DropdownMenuItem variant="destructive" className={item} onClick={() => onDeleteRow(row)}>
+            <Trash2 aria-hidden="true" />
+            Delete row {menuCell.row + 1}
+          </DropdownMenuItem>
+        ) : null}
+      </>
+    );
+  }
+
+  function pasteText(text: string) {
     const grid = parseClipboardText(text);
     const plan = planPaste({ grid, selection: range, rows, columns, canAddRows: showNewRow && onAddRows !== undefined });
     if (plan.cells === 0 && plan.skipped === 0) {
@@ -387,7 +567,8 @@ export function DataTable({
 
   return (
     <TooltipProvider delay={300}>
-      <div ref={scrollRef} className={cn(
+      <ContextMenu onOpenChange={setMenuOpen}>
+      <ContextMenuTrigger ref={scrollRef} onContextMenu={onCellContextMenu} className={cn(
           "relative overflow-auto rounded-xl bg-card ring-1 ring-foreground/10",
           // Full screen: the page is a flex column, so the table takes whatever height is left and scrolls inside it.
           tall ? "min-h-0" : "max-h-[max(26rem,calc(100dvh-13rem))]",
@@ -607,7 +788,11 @@ export function DataTable({
             ) : null}
           </div>
         ) : null}
-      </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent finalFocus={() => tableRef.current?.querySelector<HTMLElement>(`td[data-row="${activeRow}"][data-col="${activeCol}"]`) ?? true}>
+        {menuOpen ? cellMenuItems() : null}
+      </ContextMenuContent>
+      </ContextMenu>
     </TooltipProvider>
   );
 }

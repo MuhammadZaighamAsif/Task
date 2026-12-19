@@ -46,7 +46,7 @@ export function SheetTips() {
     <div className="hidden items-start gap-2 rounded-lg bg-primary/5 sm:flex px-3 py-2 text-sm text-foreground ring-1 ring-primary/10">
       <Keyboard aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
       <p className="min-w-0 flex-1 text-muted-foreground">
-        <span className="font-medium text-foreground">Click a cell to select it, double-click to edit.</span> Copy and paste work like Google Sheets, including blocks of cells (Ctrl+C, Ctrl+V). Your edits wait until you save them (Ctrl+S) and Ctrl+Z undoes them. Click a
+        <span className="font-medium text-foreground">Click a cell to select it, double-click to edit.</span> Copy and paste work like Google Sheets, including blocks of cells (Ctrl+C, Ctrl+V), Ctrl+D fills down, and a right-click opens more actions. Your edits wait until you save them (Ctrl+S) and Ctrl+Z undoes them. Click a
         column name to sort. Use <Sparkles aria-hidden="true" className="inline size-3.5 -translate-y-px text-primary" />
         <span className="sr-only">the sparkle button</span> to ask the assistant about a column or row. Press <kbd className="rounded border border-border bg-background px-1 font-sans text-[0.7rem]">?</kbd> to see all the keyboard shortcuts.
       </p>
