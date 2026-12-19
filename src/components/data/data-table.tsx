@@ -96,12 +96,16 @@ const NEW_ROW = "__new__";
 
 /** Smallest height the table is squeezed to on a short screen, and the room kept under it for the row count line. */
 const FIT_MIN_HEIGHT = 416;
+const FIT_MIN_HEIGHT_PHONE = 320;
 const FIT_BOTTOM_SPACE = 72;
+/** Below the large breakpoint a navigation bar sits at the bottom of the screen. */
+const FIT_BOTTOM_SPACE_WITH_NAV = 150;
 
 /** Width of the row-number column; the first data column sticks just to its right. */
 const SERIAL_WIDTH = "3rem";
 const serialStyle = { width: SERIAL_WIDTH, minWidth: SERIAL_WIDTH } as const;
-const afterSerial = { left: SERIAL_WIDTH } as const;
+/** Where the first data column sticks (see `sm:left-(--stick-left)`). On a phone it scrolls like the rest: pinned, it would take half the screen. */
+const afterSerial = { "--stick-left": SERIAL_WIDTH } as React.CSSProperties;
 /** Room for the "Ask AI" and "more" buttons at the end of each row. */
 /** Pinned to the right edge so the row buttons stay in reach on wide sheets. */
 const actionsStyle = { right: 0 } as const;
@@ -234,7 +238,9 @@ export function DataTable({
       frame = window.requestAnimationFrame(() => {
         const top = box.getBoundingClientRect().top + window.scrollY;
         // Leave room under the table for the row count line.
-        setFitHeight(Math.max(FIT_MIN_HEIGHT, Math.round(window.innerHeight - top - FIT_BOTTOM_SPACE)));
+        const min = window.innerWidth < 640 ? FIT_MIN_HEIGHT_PHONE : FIT_MIN_HEIGHT;
+        const space = window.innerWidth < 1024 ? FIT_BOTTOM_SPACE_WITH_NAV : FIT_BOTTOM_SPACE;
+        setFitHeight(Math.max(min, Math.round(window.innerHeight - top - space)));
       });
     };
     measure();
@@ -682,7 +688,7 @@ export function DataTable({
                       <td
                         key={column.key}
                         style={c === 0 ? afterSerial : undefined}
-                        className={cn("border-b border-border px-3 py-3", c === 0 && "sticky bg-card")}
+                        className={cn("border-b border-border px-3 py-3", c === 0 && "bg-card sm:sticky sm:left-(--stick-left)")}
                       >
                         <Skeleton className="h-4 w-full max-w-40" />
                       </td>
@@ -725,7 +731,7 @@ export function DataTable({
                               lineR,
                               isEditing ? "py-[0.1875rem]" : "py-2.5",
                               "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                              c === 0 && "sticky z-[1] font-medium",
+                              c === 0 && "font-medium sm:sticky sm:left-(--stick-left) sm:z-[1]",
                               highlighted ? "bg-primary/10" : "bg-card group-hover/row:bg-muted",
                               draftCells?.has(`${row.id}:${column.key}`) && "bg-primary/15 shadow-[inset_3px_0_0_var(--color-primary)] group-hover/row:bg-primary/20",
                               multi && inRange(range, r, c) && "bg-primary/20 group-hover/row:bg-primary/25",
@@ -805,7 +811,7 @@ export function DataTable({
                         lineR,
                         isEditing ? "py-[0.1875rem]" : "py-2.5",
                         "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                        c === 0 && "sticky z-[1]",
+                        c === 0 && "sm:sticky sm:left-(--stick-left) sm:z-[1]",
                         isNumericType(column.type) && "text-right tabular-nums",
                       )}
                     >
@@ -854,7 +860,7 @@ export function DataTable({
               tabIndex={-1}
               title="More columns to the right"
               onClick={() => scrollRef.current?.scrollBy({ left: Math.max(240, (scrollRef.current?.clientWidth ?? 0) * 0.7), behavior: "smooth" })}
-              className="pointer-events-auto grid size-8 place-items-center rounded-full bg-background text-muted-foreground shadow-md ring-1 ring-foreground/15 transition-colors hover:text-foreground motion-reduce:transition-none"
+              className="pointer-events-auto grid size-8 place-items-center pointer-coarse:size-10 rounded-full bg-background text-muted-foreground shadow-md ring-1 ring-foreground/15 transition-colors hover:text-foreground motion-reduce:transition-none"
             >
               <ChevronRight className="size-4" />
             </button>
@@ -979,7 +985,7 @@ function HeaderCell({
         "sticky top-0 z-10 border-b border-border bg-muted px-1 py-1 text-left text-xs font-medium text-muted-foreground",
         width === undefined && (numeric ? "min-w-28" : "min-w-36"),
         lines && "border-r",
-        sticky && "z-20",
+        sticky && "sm:left-(--stick-left) sm:z-20",
         numeric && "text-right",
       )}
     >
