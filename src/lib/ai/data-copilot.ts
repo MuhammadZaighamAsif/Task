@@ -281,6 +281,17 @@ function parseMulti(data: Record<string, unknown>): ParsedIntent {
   };
 }
 
+/**
+ * The model sometimes leaves out "type" but the shape says what it meant: an "action" or "queries" list is a multi-part
+ * reply, a "plan" is a change, a "query" is a question. Anything else still has to say what it is.
+ */
+function impliedType(data: Record<string, unknown>): string | undefined {
+  if (Array.isArray(data.queries) || isRecord(data.action)) return "multi";
+  if (isRecord(data.plan)) return "action";
+  if (isRecord(data.query)) return "query";
+  return undefined;
+}
+
 /** Parse the model's raw output into one of the intents. Never throws. */
 export function parseIntent(raw: string): ParsedIntent {
   let data: unknown;
@@ -292,7 +303,7 @@ export function parseIntent(raw: string): ParsedIntent {
   if (!isRecord(data)) return { ok: false, error: "The reply must be a JSON object." };
 
   const text = textOf(data.text);
-  switch (data.type) {
+  switch (data.type ?? impliedType(data)) {
     case "answer":
       if (!text) return { ok: false, error: 'An "answer" needs a non-empty "text".' };
       return { ok: true, intent: { type: "answer", text } };

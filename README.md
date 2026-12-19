@@ -160,6 +160,13 @@ supabase/migrations/      database schema (RLS on every table)
 
 `npm run check` runs the type checker, ESLint and the Vitest suite (400+ tests: column and currency detection, the query/action engine, undo logic, the health check, parsing, billing and webhook mapping, formatting, and the assistant's prompt and reply logic). The end-to-end flow (sign up, upload, ask, preview, confirm, undo, health check, upgrade, billing) was also exercised by hand against real services.
 
+### Testing the assistant
+
+`src/lib/ai/eval/` holds about 30 made-up conversations (questions, changes, several things at once, other sheets, vague or unsafe requests) that run through the real prompt, the validation and the engine, then check the numbers and the change that would be previewed.
+
+- **Always on (`npm test`).** A scripted model gives each scenario its expected reply, so this checks everything around the model: what the app accepts, refuses, retries and computes.
+- **Against the real model (`npm run eval:ai`).** Calls Gemini with the key in `.env.local` (about 30 requests, synthetic data only) and writes a pass/fail table to `test-results/ai-eval-latest.md`. Run it before and after changing the prompt or the model. `AI_EVAL_RUNS=3` tries each scenario three times, `AI_EVAL_MIN=0.9` sets the pass mark (default 0.85), and `AI_EVAL_ONLY=rename` runs only matching scenarios.
+
 ## Deploying to Vercel
 
 The full step-by-step list (Vercel variables, Supabase redirect URLs and SMTP, Stripe live mode, Resend, a way to test the weekly email) is in [LAUNCH.md](LAUNCH.md). The short version:

@@ -80,6 +80,19 @@ describe("sampleRowLine", () => {
 });
 
 describe("parseIntent", () => {
+  it("works out what the reply is when the model leaves out the type", () => {
+    const change = { plan: { kind: "delete", where: { filters: [], match: "all" } }, text: "ok" };
+    expect(parseIntent(JSON.stringify(change))).toMatchObject({ ok: true, intent: { type: "action" } });
+    expect(parseIntent(JSON.stringify({ query: { filters: [], match: "all" }, text: "{total}" }))).toMatchObject({ ok: true, intent: { type: "query" } });
+    const both = { queries: [], action: { plan: change.plan, text: "ok" }, more_changes: true };
+    expect(parseIntent(JSON.stringify(both))).toMatchObject({ ok: true, intent: { type: "multi", moreChanges: true } });
+  });
+
+  it("still refuses a reply that says nothing about what it is", () => {
+    expect(parseIntent(JSON.stringify({ text: "hello" }))).toMatchObject({ ok: false });
+    expect(parseIntent(JSON.stringify({ type: "dance", text: "hello" }))).toMatchObject({ ok: false });
+  });
+
   it("parses an answer", () => {
     expect(parseIntent('{"type":"answer","text":" Hello "}')).toEqual({ ok: true, intent: { type: "answer", text: "Hello" } });
   });
