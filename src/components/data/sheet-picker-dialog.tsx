@@ -36,7 +36,9 @@ export function SheetPickerDialog({
 }) {
   return (
     <Dialog open={pending !== null} onOpenChange={(open) => (open ? undefined : onCancel())}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-xl">
+      <DialogContent
+      // grid-cols minmax(0,…): without it the wide preview tables stretch the grid past the dialog's edge.
+      className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-xl">
         {pending ? <PickerBody key={pending.fileName} pending={pending} onConfirm={onConfirm} onCancel={onCancel} /> : null}
       </DialogContent>
     </Dialog>
