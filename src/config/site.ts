@@ -125,7 +125,7 @@ export const siteConfig = {
         title: "Plans and billing",
         articles: [
           { q: "How do I upgrade to Pro?", a: "Go to Pricing or Billing, choose monthly or yearly, and pay securely with Stripe. Pro starts immediately." },
-          { q: "How do I cancel?", a: "Open Billing in your dashboard and click \"Manage billing\". You keep Pro until the end of the period you paid for." },
+          { q: "How do I cancel?", a: "Open Billing in your dashboard and click \"Update card or cancel\". You keep Pro until the end of the period you paid for." },
           { q: "Where are my invoices?", a: "All invoices are listed on the Billing page, with links to view or download each one." },
         ],
       },

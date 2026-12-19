@@ -31,7 +31,7 @@ const BAR_COLOR = { ok: "bg-primary", warn: "bg-amber-500", full: "bg-destructiv
 
 /**
  * Plan badge, today's AI-message meter and the money action: "Upgrade to Pro"
- * on Free, "Manage billing" on Pro. Collapses to a single icon link.
+ * on Free, "Billing" on Pro. Collapses to a single icon link.
  * The parent keys this by the usage numbers so a fresh layout value replaces local updates.
  */
 export function SidebarPlan({ plan, usage, collapsible = false }: { plan: Plan; usage: Usage; collapsible?: boolean }) {
@@ -82,7 +82,7 @@ export function SidebarPlan({ plan, usage, collapsible = false }: { plan: Plan; 
         {isPro ? (
           <Link href="/dashboard/billing" className={cn(buttonVariants({ variant: "outline" }), "mt-2.5 h-11 w-full lg:h-7")}>
             <CreditCard aria-hidden="true" />
-            Manage billing
+            Billing
           </Link>
         ) : (
           <Link href="/pricing" className={cn(buttonVariants(), "mt-2.5 h-11 w-full lg:h-7")}>
@@ -95,7 +95,7 @@ export function SidebarPlan({ plan, usage, collapsible = false }: { plan: Plan; 
       {collapsible ? (
         <div className="hidden lg:in-data-[sidebar=collapsed]:block">
           {isPro ? (
-            <SidebarLink href="/dashboard/billing" label="Pro plan: manage billing" icon="Sparkles" collapsible />
+            <SidebarLink href="/dashboard/billing" label="Pro plan: billing" icon="Sparkles" collapsible />
           ) : (
             <SidebarLink href="/pricing" label="Upgrade to Pro" icon="Rocket" collapsible />
           )}

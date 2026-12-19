@@ -78,7 +78,7 @@ export default async function DashboardPage() {
               href={profile.plan === "pro" ? "/dashboard/billing" : "/pricing"}
               className={cn(buttonVariants({ variant: "outline", size: "lg" }), actionButton, "bg-card")}
             >
-              {profile.plan === "pro" ? "Manage billing" : "Upgrade to Pro"}
+              {profile.plan === "pro" ? "Billing" : "Upgrade to Pro"}
             </Link>
           </>
         }

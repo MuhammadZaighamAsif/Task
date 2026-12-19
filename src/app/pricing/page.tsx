@@ -23,7 +23,7 @@ const BILLING_FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Can I cancel anytime?",
-    a: "Yes. Open the Billing page and choose Manage billing to cancel in a couple of clicks. You keep Pro until the end of the period you've already paid for, and you won't be charged again.",
+    a: "Yes. Open the Billing page and click Update card or cancel. You can cancel in a couple of clicks. You keep Pro until the end of the period you've already paid for, and you won't be charged again.",
   },
   {
     q: "Can I get a refund?",

@@ -43,7 +43,7 @@ describe("buildPaletteItems", () => {
   it("shows Upgrade to Pro only for free users", () => {
     expect(labels(free)).toContain("Upgrade to Pro");
     expect(labels(pro)).not.toContain("Upgrade to Pro");
-    expect(labels(pro)).toContain("Manage billing");
+    expect(labels(pro)).toContain("Update card or cancel");
   });
 
   it("has theme and sign out actions", () => {
@@ -84,7 +84,7 @@ describe("filterItems", () => {
 
   it("matches keywords too", () => {
     expect(labels(filterItems(free, "logout"))).toContain("Sign out");
-    expect(labels(filterItems(free, "invoice"))).toContain("Manage billing");
+    expect(labels(filterItems(free, "invoice"))).toContain("Update card or cancel");
   });
 
   it("requires every typed word to match", () => {
@@ -95,8 +95,8 @@ describe("filterItems", () => {
   it("ranks label-start matches ahead of weaker ones", () => {
     const result = labels(filterItems(free, "bill"));
     expect(result[0]).toBe("Billing");
-    expect(result).toContain("Manage billing");
-    expect(result.indexOf("Billing")).toBeLessThan(result.indexOf("Manage billing"));
+    expect(result).toContain("Update card or cancel");
+    expect(result.indexOf("Billing")).toBeLessThan(result.indexOf("Update card or cancel"));
   });
 
   it("returns nothing when no item matches", () => {
@@ -167,7 +167,7 @@ describe("recent commands", () => {
   it("puts recent commands first for a blank query, without listing them twice", () => {
     const sections = searchPalette(free, "", ["action:billing", "go:pricing"]);
     expect(sections[0]?.group).toBe("Recent");
-    expect(labels(sections[0]?.items ?? [])).toEqual(["Manage billing", "Pricing"]);
+    expect(labels(sections[0]?.items ?? [])).toEqual(["Update card or cancel", "Pricing"]);
     const flat = flattenSections(sections);
     expect(new Set(flat.map((i) => i.id)).size).toBe(flat.length);
     expect(sections.find((s) => s.group === "Actions")?.items.map((i) => i.id)).not.toContain("action:billing");
