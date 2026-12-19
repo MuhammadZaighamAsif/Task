@@ -341,6 +341,19 @@ describe("store: dataset updates", () => {
     await expect(applyAction(db, { ...base, datasetId, plan: { kind: "delete_column", column: current[0].key } as never })).rejects.toBeInstanceOf(PlanError);
   });
 
+  it("refuses a new or renamed column whose name another column already has, ignoring case", async () => {
+    const { db, datasetId } = await setup();
+    const current = (await getDataset(db, datasetId))!.columns;
+    const clash = current[0].label.toUpperCase();
+    await expect(updateDataset(db, { ownerId: "owner", datasetId, columns: [...current, { key: "extra", label: clash, type: "text" }] })).rejects.toBeInstanceOf(PlanError);
+    if (current.length > 1) {
+      const renamed = current.map((c, i) => (i === 1 ? { ...c, label: ` ${current[0].label} ` } : c));
+      await expect(updateDataset(db, { ownerId: "owner", datasetId, columns: renamed })).rejects.toBeInstanceOf(PlanError);
+    }
+    // Keeping every existing name as it is stays allowed.
+    await expect(updateDataset(db, { ownerId: "owner", datasetId, columns: current })).resolves.toBeTruthy();
+  });
+
   it("refuses an empty column list, a repeated key or an odd key", async () => {
     const { db, datasetId } = await setup();
     await expect(updateDataset(db, { ownerId: "owner", datasetId, columns: [] })).rejects.toBeInstanceOf(PlanError);
