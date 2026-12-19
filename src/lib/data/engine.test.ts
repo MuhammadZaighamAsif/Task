@@ -4,12 +4,14 @@ import {
   MAX_COMPARE_VALUES,
   MAX_DATE_BUCKETS,
   describeAction,
+  buildCopiedRows,
   describeWhere,
   evaluateWhere,
   normalizeKey,
   runCompare,
   runQuery,
   validateCompare,
+  validateCopy,
   validatePlan,
   validateQuery,
 } from "./engine";
@@ -112,7 +114,8 @@ describe("runQuery", () => {
 
   it("aggregates", () => {
     const sum = runQuery(rows, columns, { ...where([]), aggregate: { fn: "sum", column: "amount" } });
-    expect(sum).toEqual({ kind: "value", label: "Total Amount", value: 6000.5 });
+    // One row holds "N/A" instead of a number: it is left out, and the result says so.
+    expect(sum).toEqual({ kind: "value", label: "Total Amount", value: 6000.5, skipped: 1 });
     const avg = runQuery(rows, columns, { ...where([{ column: "paid", op: "eq", value: false }]), aggregate: { fn: "avg", column: "amount" } });
     expect(avg).toMatchObject({ value: 2400.25 });
     expect(runQuery(rows, columns, { ...where([]), aggregate: { fn: "min", column: "amount" } })).toMatchObject({ value: 300.5 });
@@ -480,5 +483,105 @@ describe("compare across sheets", () => {
       const ok = validateCompare({ ...good, where: { filters: [{ column: "city", op: "eq", value: "Lahore" }], match: "all" } }, custCols, [other]);
       expect(ok.ok && ok.plan.where?.filters).toHaveLength(1);
     });
+  });
+});
+
+describe("rename_column", () => {
+  it("renames by key or label and keeps the key", () => {
+    const r = validatePlan({ kind: "rename_column", column: "Status", label: "  Stage " }, columns);
+    expect(r).toEqual({ ok: true, plan: { kind: "rename_column", column: "status", label: "Stage" } });
+    if (!r.ok) throw new Error("plan should be valid");
+    expect(describeAction(r.plan, 5, columns)).toBe('Rename the "Status" column to "Stage"');
+  });
+
+  it("refuses a clashing, unchanged or empty name", () => {
+    expect(validatePlan({ kind: "rename_column", column: "status", label: "name" }, columns).ok).toBe(false);
+    expect(validatePlan({ kind: "rename_column", column: "status", label: "Status" }, columns).ok).toBe(false);
+    expect(validatePlan({ kind: "rename_column", column: "status", label: "  " }, columns).ok).toBe(false);
+    expect(validatePlan({ kind: "rename_column", column: "nope", label: "X" }, columns).ok).toBe(false);
+  });
+});
+
+describe("copy rows from another sheet", () => {
+  const tasks: Column[] = [
+    { key: "task", label: "Task", type: "text" },
+    { key: "owner", label: "Owner", type: "email" },
+    { key: "due", label: "Due date", type: "date" },
+  ];
+  const customers: Column[] = [
+    { key: "name", label: "Name", type: "text" },
+    { key: "email", label: "Email", type: "email" },
+    { key: "due", label: "Due", type: "date" },
+    { key: "amount", label: "Amount", type: "currency" },
+  ];
+  const other = { id: "11111111-1111-4111-8111-111111111111", name: "Customers", columns: customers };
+  const src: DataRow[] = [
+    row(1, { name: "Ayesha", email: "a@x.com", due: "2026-12-03", amount: 13500 }),
+    row(2, { name: "Bilal", email: "not an email", due: "2026-12-20", amount: 14000 }),
+  ];
+
+  it("validates the mapping against both sheets", () => {
+    const ok = validateCopy({ kind: "copy_rows", from: { datasetId: other.id }, mapping: [{ from: "name", to: "task" }] }, tasks, [other]);
+    expect(ok.ok).toBe(true);
+    expect(validateCopy({ kind: "copy_rows", from: { datasetId: other.id }, mapping: [{ from: "zzz", to: "task" }] }, tasks, [other]).ok).toBe(false);
+    expect(validateCopy({ kind: "copy_rows", from: { datasetId: other.id }, mapping: [{ from: "name", to: "zzz" }] }, tasks, [other]).ok).toBe(false);
+    expect(
+      validateCopy({ kind: "copy_rows", from: { datasetId: other.id }, mapping: [{ from: "name", to: "task" }, { from: "email", to: "task" }] }, tasks, [other]).ok,
+    ).toBe(false);
+    expect(validateCopy({ kind: "copy_rows", from: { datasetId: "x" }, mapping: [{ from: "name", to: "task" }] }, tasks, [other]).ok).toBe(false);
+    expect(validateCopy({ kind: "copy_rows", from: { datasetId: other.id }, mapping: [] }, tasks, []).ok).toBe(false);
+  });
+
+  it("copies real values, reports what was left out and what did not fit", () => {
+    const checked = validateCopy(
+      { kind: "copy_rows", from: { datasetId: other.id }, mapping: [{ from: "name", to: "task" }, { from: "email", to: "owner" }, { from: "due", to: "due" }] },
+      tasks,
+      [other],
+    );
+    if (!checked.ok) throw new Error("plan should be valid");
+    const out = buildCopiedRows(src, other, tasks, checked.plan);
+    expect(out.rows).toEqual([
+      { task: "Ayesha", owner: "a@x.com", due: "2026-12-03" },
+      { task: "Bilal", owner: null, due: "2026-12-20" },
+    ]);
+    expect(out.leftOut.map((c) => c.key)).toEqual(["amount"]);
+    expect(out.unconvertible).toBe(1);
+    expect(out.matched).toBe(2);
+  });
+});
+
+describe("an update or delete must name its rows", () => {
+  it("rejects an empty filter list", () => {
+    expect(validatePlan({ kind: "delete", where: { filters: [] } }, columns).ok).toBe(false);
+    expect(validatePlan({ kind: "delete", where: {} }, columns).ok).toBe(false);
+    expect(validatePlan({ kind: "update", where: { filters: [], match: "all" }, set: { status: "Paid" } }, columns).ok).toBe(false);
+  });
+
+  it("accepts it only when the plan says all rows on purpose, and keeps that on a second validation", () => {
+    const first = validatePlan({ kind: "delete", where: { filters: [], all: true } }, columns);
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(validatePlan(first.plan, columns).ok).toBe(true);
+    expect(validatePlan({ kind: "delete", where: { filters: [], all: "yes" } }, columns).ok).toBe(false);
+  });
+
+  it("still accepts a plan with a filter or a row id", () => {
+    expect(validatePlan({ kind: "delete", where: { filters: [{ column: "status", op: "eq", value: "Paid" }] } }, columns).ok).toBe(true);
+    expect(validatePlan({ kind: "delete", where: { filters: [{ column: ROW_ID_COLUMN, op: "in", value: ["a"] }] } }, columns).ok).toBe(true);
+  });
+});
+
+describe("rows left out of a calculation", () => {
+  it("counts matching rows whose value is not a number, for a total and for groups", () => {
+    const total = runQuery(rows, columns, { ...where([{ column: "status", op: "eq", value: "Unpaid" }]), aggregate: { fn: "sum", column: "amount" } });
+    expect(total).toMatchObject({ kind: "value", value: 300.5, skipped: 1 });
+    const grouped = runQuery(rows, columns, { ...where([]), aggregate: { fn: "sum", column: "amount", groupBy: "status" } });
+    expect(grouped).toMatchObject({ kind: "groups", skipped: 1 });
+  });
+
+  it("does not report empty cells or a count", () => {
+    expect(runQuery(rows, columns, { ...where([]), aggregate: { fn: "count", column: "amount" } })).not.toHaveProperty("skipped");
+    const noText = runQuery(rows.slice(0, 4), columns, { ...where([]), aggregate: { fn: "sum", column: "amount" } });
+    expect(noText).not.toHaveProperty("skipped");
   });
 });

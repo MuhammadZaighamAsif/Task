@@ -12,6 +12,7 @@ import {
   NothingToChangeError,
   PlanError,
   RowLimitError,
+  StalePreviewError,
 } from "./errors";
 import { getDataset, type Db } from "./store";
 import type { DatasetSummary } from "./types";
@@ -49,6 +50,7 @@ export function errorResponse(e: unknown, scope: string): NextResponse {
   if (e instanceof NothingToChangeError) return json({ error: "nothing_to_change", message: e.message }, 400);
   if (e instanceof NotUndoableError) return json({ error: "not_undoable", message: e.message }, 400);
   if (e instanceof NotFoundError) return json({ error: "not_found", message: e.message }, 404);
+  if (e instanceof StalePreviewError) return json({ error: "stale_preview", message: e.message }, 409);
   if (e instanceof AlreadyUndoneError) return json({ error: "already_undone", message: e.message }, 409);
   console.error(`[${scope}]`, e instanceof Error ? e.message : e);
   return json({ error: "server_error", message: "Something went wrong on our side. Please try again." }, 500);

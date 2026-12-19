@@ -493,7 +493,7 @@ export function DatasetManager({
     if (!pending) return;
     setConfirming(true);
     try {
-      const result = await applyAction(id, pending.preview.plan);
+      const result = await applyAction(id, pending.preview.plan, pending.preview.fingerprint);
       const issueId = pending.issueId;
       if (issueId) setFixedIds((current) => new Set(current).add(issueId));
       toastWithUndo(pending.preview.summary || "Change applied", result.changeId);

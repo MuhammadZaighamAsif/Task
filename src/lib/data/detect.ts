@@ -483,7 +483,26 @@ export function detectCurrencyCode(header: string, values: unknown[]): string | 
 // Whole-sheet detection
 // ---------------------------------------------------------------------------
 
-export type DetectedSheet = { columns: Column[]; rows: RowData[] };
+export type DetectedSheet = {
+  columns: Column[];
+  rows: RowData[];
+  /** Labels of date columns written like 05/03/2026 where nothing in the file shows day-first or month-first, so day-first was assumed. */
+  assumedDayFirst: string[];
+};
+
+/** True when a column has numeric dates (05/03/2026) and no value settles day-first versus month-first. */
+export function isDateOrderAssumed(values: unknown[]): boolean {
+  let numeric = 0;
+  let decided = 0;
+  for (const v of values) {
+    if (typeof v !== "string") continue;
+    const m = NUMERIC_DATE_RE.exec(v.trim());
+    if (!m) continue;
+    numeric += 1;
+    if (Number(m[1]) > 12 || Number(m[2]) > 12) decided += 1;
+  }
+  return numeric > 0 && decided === 0;
+}
 
 /** Turn a parsed sheet (header strings + raw cell rows) into typed columns and clean rows. */
 export function detectColumns(headers: string[], rawRows: RawCell[][]): DetectedSheet {
@@ -516,5 +535,8 @@ export function detectColumns(headers: string[], rawRows: RawCell[][]): Detected
     });
     if (hasValue) rows.push(row);
   }
-  return { columns, rows };
+  const assumedDayFirst = columns
+    .filter((c, i) => c.type === "date" && isDateOrderAssumed(rawRows.map((r) => r[i] ?? null)))
+    .map((c) => c.label);
+  return { columns, rows, assumedDayFirst };
 }

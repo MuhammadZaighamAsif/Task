@@ -2,7 +2,7 @@
 
 import { Check, Columns3, Loader2, Pencil, Plus, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ActionPreview, Column } from "@/lib/data/types";
+import { isSchemaPlan, type ActionPreview, type Column } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
 import { buildDiffTable, type DiffCell, type DiffTable } from "./diff";
 import { rowsLabel } from "./format";
@@ -14,6 +14,7 @@ const KIND_ICON: Record<ActionPreview["plan"]["kind"], LucideIcon> = {
   delete: Trash2,
   add_column: Columns3,
   delete_column: Columns3,
+  rename_column: Columns3,
 };
 
 function headline(preview: ActionPreview): string {
@@ -29,6 +30,8 @@ function headline(preview: ActionPreview): string {
       return "A new empty column will be added";
     case "delete_column":
       return "The column is hidden and its values are kept, so Undo brings it back";
+    case "rename_column":
+      return "Only the column name changes. Your values stay where they are";
   }
 }
 
@@ -122,7 +125,7 @@ export function PreviewCard({
   onCancel: () => void;
 }) {
   const Icon = KIND_ICON[preview.plan.kind];
-  const isSchema = preview.plan.kind === "add_column" || preview.plan.kind === "delete_column";
+  const isSchema = isSchemaPlan(preview.plan);
   const isDelete = preview.plan.kind === "delete" || preview.plan.kind === "delete_column";
   const actionable = isSchema || preview.affected > 0;
   const shown = preview.changes.length;

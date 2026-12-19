@@ -5,6 +5,7 @@ import {
   COPILOT_LIMITS,
   UNMAPPED_MESSAGE,
   buildActionReply,
+  buildCopyNotes,
   buildDataSystemPrompt,
   buildDescribeRowPrompt,
   buildMultiReply,
@@ -19,15 +20,35 @@ import {
   type OtherSheetInput,
 } from "@/lib/ai/data-copilot";
 import { generate, type AiTurn } from "@/lib/ai/gemini";
-import { runCompare, runQuery, validateCompare, validatePlan, validateQuery, type CompareSheet } from "@/lib/data/engine";
+import {
+  MAX_INSERT_ROWS,
+  buildCopiedRows,
+  runCompare,
+  runQuery,
+  validateCompare,
+  validateCopy,
+  validatePlan,
+  validateQuery,
+  type CompareSheet,
+} from "@/lib/data/engine";
 import { buildPreview, getDataset, loadAllRows, loadFirstRows } from "@/lib/data/store";
-import type { ActionPlan, DataRow, DatasetSummary, QueryResult } from "@/lib/data/types";
+import type { ActionPlan, ActionPreview, CopyRowsPlan, DataRow, DatasetSummary, QueryResult } from "@/lib/data/types";
 import { consumeUsage, getViewer, refundUsage } from "@/lib/entitlements";
 import { isConfigured } from "@/lib/env";
 import { LIMIT_REACHED, type LimitReachedBody } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
+
+/**
+ * Every model call of one request must finish inside this budget, so the function is never cut off at
+ * `maxDuration` (which would skip the refund and show the user a bare gateway error).
+ */
+const REQUEST_BUDGET_MS = 52_000;
+/** Kept back for reading rows, building the preview and answering. */
+const RESERVE_MS = 6_000;
+const MIN_MODEL_CALL_MS = 6_000;
+const MAX_MODEL_CALL_MS = 25_000;
 
 const idSchema = z.string().uuid();
 // The other sheets the user picked under "Also use another sheet". Each one is re-checked against their own data below.
@@ -48,11 +69,12 @@ async function describeRow(
   datasetName: string,
   columns: DatasetSummary["columns"],
   row: DataRow["data"],
+  timeoutMs: number,
 ): Promise<string | null> {
   try {
     const question = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
     const prompt = buildDescribeRowPrompt({ question, datasetName, columns, row });
-    const out = await generate({ ...prompt, temperature: 0.2, maxOutputTokens: 260, timeoutMs: 12_000 });
+    const out = await generate({ ...prompt, temperature: 0.2, maxOutputTokens: 260, timeoutMs });
     if (!out.ok) return null;
     const text = out.text.trim();
     return isFaithfulDescription(text, row, columns) ? text : null;
@@ -62,6 +84,8 @@ async function describeRow(
 }
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const startedAt = Date.now();
+  const remainingMs = () => REQUEST_BUDGET_MS - (Date.now() - startedAt);
   const viewer = await getViewer();
   if (!viewer || viewer.isGuest) return json({ error: "unauthenticated" }, 401);
 
@@ -151,14 +175,30 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     });
 
     const compareSheets: CompareSheet[] = others.map((o) => ({ id: o.id, name: o.name, columns: o.columns }));
+    const turns = buildTurns(messages);
+    // Numbers a plain "answer" may repeat: what the user wrote, plus facts the prompt gave the model.
+    const allowedText = [
+      ...turns.filter((t) => t.role === "user").map((t) => t.text),
+      dataset.name,
+      String(dataset.rowCount),
+      ...dataset.columns.map((c) => c.label),
+      ...others.flatMap((o) => [o.name, String(o.rowCount), ...o.columns.map((c) => c.label)]),
+    ].join("\n");
     const resolved = await resolveIntent({
-      turns: buildTurns(messages),
-      ask: (turns: AiTurn[]) =>
-        generate({ system, turns, json: true, temperature: 0.2, maxOutputTokens: 1800, timeoutMs: 40_000 }),
+      turns,
+      allowedText,
+      ask: async (attemptTurns: AiTurn[]) => {
+        const timeoutMs = Math.min(MAX_MODEL_CALL_MS, remainingMs() - RESERVE_MS);
+        if (timeoutMs < MIN_MODEL_CALL_MS) return { ok: false as const, kind: "timeout" as const, message: "The AI took too long to answer." };
+        return generate({ system, turns: attemptTurns, json: true, temperature: 0.2, maxOutputTokens: 1800, timeoutMs });
+      },
       validateQuery: (plan) => validateQuery(plan, dataset.columns),
       validatePlan: (plan) => validatePlan(plan, dataset.columns),
       ...(compareSheets.length > 0
-        ? { validateCompare: (plan: unknown) => validateCompare(plan, dataset.columns, compareSheets) }
+        ? {
+            validateCompare: (plan: unknown) => validateCompare(plan, dataset.columns, compareSheets),
+            validateCopy: (plan: unknown) => validateCopy(plan, dataset.columns, compareSheets),
+          }
         : {}),
     });
 
@@ -209,7 +249,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       let reply = renderQueryReply(intent.text, result);
       // A question about one specific row also gets a short plain-language description of it.
       if (result.kind === "rows" && result.total === 1 && result.rows.length === 1) {
-        const described = await describeRow(messages, dataset!.name, result.columns, result.rows[0].data);
+        // Only worth a second model call if there is time left; the plain reply is fine without it.
+        const describeMs = Math.min(10_000, remainingMs() - 2_000);
+        const described = describeMs >= 4_000 ? await describeRow(messages, dataset!.name, result.columns, result.rows[0].data, describeMs) : null;
         if (described) reply = described;
       }
       const body: CopilotResponse = {
@@ -229,9 +271,35 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         ...(ownRows ? { rows: await ownRows } : {}),
       });
 
+    /**
+     * A copy from another sheet becomes an ordinary insert built from that sheet's real rows, so the
+     * preview, the row limit and Undo all work as for any other insert.
+     */
+    async function prepare(plan: ActionPlan | CopyRowsPlan): Promise<{ preview: ActionPreview | null; note: string; empty?: string }> {
+      if (plan.kind !== "copy_rows") return { preview: await previewFor(plan), note: "" };
+      const other = others.find((o) => o.id === plan.from.datasetId);
+      if (!other) throw new Error("copy source is not one of the selected sheets");
+      const source: CompareSheet = { id: other.id, name: other.name, columns: other.columns };
+      const outcome = buildCopiedRows(await loadAllRows(supabase, other.id, other.rowCount), source, dataset!.columns, plan);
+      if (outcome.rows.length === 0) {
+        return { preview: null, note: "", empty: `There are no rows in "${other.name}" to copy with those columns, so nothing would change.` };
+      }
+      const note = buildCopyNotes({
+        sourceName: other.name,
+        matched: outcome.matched,
+        copied: outcome.rows.length,
+        leftOut: outcome.leftOut,
+        unconvertible: outcome.unconvertible,
+        maxRows: MAX_INSERT_ROWS,
+      });
+      return { preview: await previewFor({ kind: "insert", rows: outcome.rows }), note };
+    }
+
     if (intent.type === "action") {
-      const preview = await previewFor(intent.plan);
-      const body: CopilotResponse = { reply: buildActionReply(preview), preview, usage: counted };
+      const prepared = await prepare(intent.plan);
+      if (!prepared.preview) return json({ reply: prepared.empty ?? UNMAPPED_MESSAGE, usage: counted } satisfies CopilotResponse, 200);
+      const reply = [buildActionReply(prepared.preview), prepared.note].filter(Boolean).join(" ");
+      const body: CopilotResponse = { reply, preview: prepared.preview, usage: counted };
       return json(body, 200);
     }
 
@@ -241,9 +309,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const result = await execute(question.query);
       parts.push({ text: renderQueryReply(question.text, result), result: capResult(result) });
     }
-    const preview = intent.action ? await previewFor(intent.action.plan) : null;
+    const prepared = intent.action ? await prepare(intent.action.plan) : null;
+    const preview = prepared?.preview ?? null;
     const body: CopilotResponse = {
-      reply: buildMultiReply({ answered: parts.length, preview, dropped: intent.dropped, moreChanges: intent.moreChanges }),
+      reply: [
+        buildMultiReply({ answered: parts.length, preview, dropped: intent.dropped, moreChanges: intent.moreChanges }),
+        prepared?.empty ?? prepared?.note ?? "",
+      ]
+        .filter(Boolean)
+        .join(" "),
       ...(parts.length > 0 ? { parts } : {}),
       ...(preview ? { preview } : {}),
       usage: counted,

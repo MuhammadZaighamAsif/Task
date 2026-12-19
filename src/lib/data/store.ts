@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPlanLimits, type Plan } from "@/lib/plans";
 import {
@@ -23,6 +23,7 @@ import {
   NothingToChangeError,
   PlanError,
   RowLimitError,
+  StalePreviewError,
   StorageError,
 } from "./errors";
 import { isSlug, slugify, uniqueSlug } from "./slug";
@@ -495,6 +496,19 @@ export type Preloaded = {
   rowLimit?: number;
 };
 
+/**
+ * A short identifier of exactly what a plan does to the data as it is now: which rows, and their values
+ * before and after. The preview carries it and the confirm step sends it back, so a change made in
+ * between (another tab, another edit) is caught instead of applying something the user never saw.
+ * Inserted rows have no id yet, so only their values count.
+ */
+function fingerprintOf(plan: ActionPlan, dataset: DatasetSummary, changes: StoredChange[]): string {
+  const body = isSchemaPlan(plan)
+    ? dataset.columns
+    : changes.map((c) => [plan.kind === "insert" ? null : c.rowId, c.before, c.after]);
+  return createHash("sha256").update(JSON.stringify([plan.kind, body])).digest("hex").slice(0, 32);
+}
+
 /** What a plan would do on the current data, without writing anything. */
 export async function buildPreview(
   supabase: Db,
@@ -506,7 +520,14 @@ export async function buildPreview(
   const { dataset, plan: valid } = await validated(supabase, datasetId, plan, preloaded.dataset);
   if (isSchemaPlan(valid)) {
     // A column change touches no row values, so there is nothing to compare row by row.
-    return { plan: valid, summary: describeAction(valid, dataset.rowCount, dataset.columns), affected: dataset.rowCount, changes: [], truncated: false };
+    return {
+      plan: valid,
+      summary: describeAction(valid, dataset.rowCount, dataset.columns),
+      affected: dataset.rowCount,
+      fingerprint: fingerprintOf(valid, dataset, []),
+      changes: [],
+      truncated: false,
+    };
   }
   const rows = await rowsForPlan(supabase, dataset, valid, preloaded.rows);
   let nextPosition = nextPositionOf(rows);
@@ -521,6 +542,7 @@ export async function buildPreview(
     plan: valid,
     summary: describeAction(valid, changes.length, dataset.columns),
     affected: changes.length,
+    fingerprint: fingerprintOf(valid, dataset, changes),
     changes: changes.slice(0, PREVIEW_LIMIT).map((c) => ({ rowId: c.rowId, before: c.before, after: c.after })),
     truncated: changes.length > PREVIEW_LIMIT,
   };
@@ -580,6 +602,8 @@ export type ApplyArgs = {
   plan: ActionPlan;
   actor: "user" | "assistant";
   summary?: string;
+  /** The preview's fingerprint. When given, the change is applied only if it would still do exactly what the preview showed. */
+  expectFingerprint?: string;
 } & Preloaded;
 export type ApplyResult = { changeId: string; affected: number; changes: StoredChange[] };
 
@@ -593,8 +617,14 @@ export type ApplyResult = { changeId: string; affected: number; changes: StoredC
  * if logging fails, the writes are reverted.
  */
 async function applySchemaPlan(supabase: Db, args: ApplyArgs, dataset: DatasetSummary, plan: SchemaActionPlan): Promise<ApplyResult> {
+  if (args.expectFingerprint !== undefined && args.expectFingerprint !== fingerprintOf(plan, dataset, [])) throw new StalePreviewError();
   const before = dataset.columns;
-  const next = plan.kind === "add_column" ? [...before, plan.column] : before.filter((c) => c.key !== plan.column);
+  const next =
+    plan.kind === "add_column"
+      ? [...before, plan.column]
+      : plan.kind === "rename_column"
+        ? before.map((c) => (c.key === plan.column ? { ...c, label: plan.label } : c))
+        : before.filter((c) => c.key !== plan.column);
   const ctx = { ownerId: args.ownerId, datasetId: args.datasetId };
   await updateDataset(supabase, { ...ctx, columns: next });
   const changes: StoredChange[] = [{ rowId: SCHEMA_ROW_ID, before: { columns: JSON.stringify(before) }, after: { columns: JSON.stringify(next) } }];
@@ -621,6 +651,7 @@ export async function applyActionDetailed(supabase: Db, args: ApplyArgs): Promis
   }
 
   const changes = planChanges(plan, rows, dataset.columns, { nextPosition, newId: () => randomUUID() });
+  if (args.expectFingerprint !== undefined && args.expectFingerprint !== fingerprintOf(plan, dataset, changes)) throw new StalePreviewError();
   if (changes.length === 0) throw new NothingToChangeError();
 
   const ctx = { ownerId: args.ownerId, datasetId: args.datasetId };

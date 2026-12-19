@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getPlanLimits, type Plan, type PlanLimits, type UsageKind } from "@/lib/plans";
 
@@ -119,11 +120,19 @@ export async function consumeUsage(viewer: Viewer, kind: UsageKind): Promise<Usa
 /**
  * Give back one unit of today's usage, e.g. when AI generation failed after
  * the unit was consumed. Best effort: a failed refund is logged, not thrown.
+ *
+ * It runs with the service role on purpose: a refund that signed-in users could call themselves
+ * would let anyone reset their own daily limits from the browser.
  */
 export async function refundUsage(kind: UsageKind): Promise<void> {
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("refund_usage", { p_kind: kind });
-  if (error) console.error("[refundUsage]", error.message);
+  try {
+    const userId = await getSignedInUserId();
+    if (!userId) return;
+    const { error } = await createAdminClient().rpc("refund_usage_for", { p_user: userId, p_kind: kind });
+    if (error) console.error("[refundUsage]", error.message);
+  } catch (error) {
+    console.error("[refundUsage]", error instanceof Error ? error.message : "failed");
+  }
 }
 
 type UsageToday = Record<UsageKind, { used: number; max: number }>;

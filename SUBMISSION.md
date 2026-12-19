@@ -77,7 +77,7 @@ I would not start with ads. The product is easiest to sell by showing it on the 
 
 Next: multi-part assistant requests; multi-sheet workbooks and Google Sheets sync; a public "paste a sheet, get a health score" page as a lead magnet; teams and sharing; scheduled health reports; Urdu and right-to-left support.
 
-Honest gaps in this version (also listed in the README): one request per assistant message; first sheet only, 5 MB and 20,000 rows; development uses Gemini's free tier, so real customer data would need a paid key and a data-terms review; email confirmation is on but uses Supabase's rate-limited default sender, so custom SMTP is needed before real users arrive; no Content-Security-Policy yet; the Stripe webhook secret must be configured on deployment (the upgrade itself works without it, renewals and cancellations need it).
+Honest gaps in this version (also listed in the README): one change per assistant message (up to three questions); 5 MB and 20,000 rows; no live Google Sheets sync (a link imports once); development uses Gemini's free tier, so real customer data would need a paid key and a data-terms review; email confirmation is on but uses Supabase's rate-limited default sender, so custom SMTP is needed before real users arrive; the Content-Security-Policy is report-only until `CSP_ENFORCE=true` and allows inline scripts; the Stripe webhook secret must be configured on deployment (the upgrade itself works without it, renewals and cancellations need it).
 
 ---
 

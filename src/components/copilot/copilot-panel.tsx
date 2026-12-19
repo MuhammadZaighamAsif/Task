@@ -361,7 +361,7 @@ export function CopilotPanel({
       const res = await fetch(`/api/datasets/${datasetId}/actions/apply`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: preview.plan, actor: "assistant" }),
+        body: JSON.stringify({ plan: preview.plan, actor: "assistant", ...(preview.fingerprint ? { expect: preview.fingerprint } : {}) }),
       });
       const body = await readBody(res);
 
@@ -386,7 +386,9 @@ export function CopilotPanel({
               ? "Done: the column was added."
               : preview.plan.kind === "delete_column"
                 ? "Done: the column was deleted."
-                : `Done: ${rowsLabel(affected)} ${applyVerb(preview.plan.kind)}.`,
+                : preview.plan.kind === "rename_column"
+                  ? `Done: the column is now called "${preview.plan.label}".`
+                  : `Done: ${rowsLabel(affected)} ${applyVerb(preview.plan.kind)}.`,
           undo: { changeId: body.changeId, state: "available" },
         };
         setMessages((current) =>
@@ -405,7 +407,9 @@ export function CopilotPanel({
         announceChange();
         return;
       }
-      patchMessage(id, (m) => ({ ...m, previewState: "pending" }));
+      // The data moved on since this preview: it can't be confirmed any more, only asked for again.
+      const stale = res.status === 409 && body.error === "stale_preview";
+      patchMessage(id, (m) => ({ ...m, previewState: stale ? "stale" : "pending" }));
       setPreviewError({ id, text: messageOf(body) ?? "We couldn't apply that change. Nothing was changed. Please try again." });
     } catch {
       patchMessage(id, (m) => ({ ...m, previewState: "pending" }));

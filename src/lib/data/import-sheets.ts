@@ -66,7 +66,7 @@ export async function saveParsedSheets(
   for (const result of args.results) {
     try {
       if ("error" in result) throw result.error;
-      const { columns, rows } = detectColumns(result.sheet.headers, result.sheet.rows);
+      const { columns, rows, assumedDayFirst } = detectColumns(result.sheet.headers, result.sheet.rows);
       if (columns.length === 0 || rows.length === 0) {
         throw new ImportError("empty_file", "We couldn't find any data rows in that file.");
       }
@@ -77,7 +77,11 @@ export async function saveParsedSheets(
         sourceFilename: args.filename,
         columns,
         rows,
-        summary: `Imported ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "row" : "rows"} from ${args.filename}${args.multiple && result.name ? ` (${result.name})` : ""}`,
+        summary: `Imported ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "row" : "rows"} from ${args.filename}${args.multiple && result.name ? ` (${result.name})` : ""}${
+          assumedDayFirst.length > 0
+            ? `. ${assumedDayFirst.slice(0, 3).map((l) => `"${l}"`).join(", ")} ${assumedDayFirst.length === 1 ? "was" : "were"} read as day/month/year. Check them if your file puts the month first`
+            : ""
+        }`,
         actor: "user",
       });
       datasets.push({ id, name, sheet: result.name, rows: rows.length });

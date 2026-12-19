@@ -1,8 +1,9 @@
 -- Remove database objects left over from the original product (EchoReflex).
 -- SheetPilot does not use them: worlds, world_secrets and the scene-art upload policies.
 --
--- NOT APPLIED AUTOMATICALLY. Review it, then run it in the Supabase SQL editor
--- (or `supabase db push`). It only drops objects that SheetPilot never reads.
+-- This runs with the other migrations (`supabase db push`), so a fresh project ends up without them.
+-- On a project that already has data in those tables, review it first. It only drops objects that
+-- SheetPilot never reads.
 -- The empty `scene-art` storage bucket cannot be removed with SQL: delete it in
 -- the dashboard under Storage if you want it gone.
 

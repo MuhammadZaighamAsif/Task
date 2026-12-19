@@ -235,3 +235,14 @@ describe("currency codes", () => {
     expect(sheet.rows[0].amount_pkr).toBe(1200);
   });
 });
+
+describe("dates written with slashes", () => {
+  it("says day-first was assumed only when nothing in the column settles it", () => {
+    const ambiguous = detectColumns(["Due"], [["05/03/2026"], ["06/03/2026"], ["07/03/2026"]]);
+    expect(ambiguous.assumedDayFirst).toEqual(["Due"]);
+    const settled = detectColumns(["Due"], [["05/03/2026"], ["13/03/2026"], ["07/03/2026"]]);
+    expect(settled.assumedDayFirst).toEqual([]);
+    const iso = detectColumns(["Due"], [["2026-03-05"], ["2026-03-06"], ["2026-03-07"]]);
+    expect(iso.assumedDayFirst).toEqual([]);
+  });
+});

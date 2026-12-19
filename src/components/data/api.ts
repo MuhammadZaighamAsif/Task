@@ -196,8 +196,9 @@ export async function previewAction(id: string, plan: ActionPlan): Promise<Actio
   return (await request<{ preview: ActionPreview }>(`${base(id)}/actions/preview`, jsonInit("POST", { plan }))).preview;
 }
 
-export function applyAction(id: string, plan: ActionPlan): Promise<{ changeId: string; affected: number }> {
-  return request(`${base(id)}/actions/apply`, jsonInit("POST", { plan, actor: "user" }));
+/** `expect` is the preview's fingerprint: the server refuses (409) if the data no longer matches what the preview showed. */
+export function applyAction(id: string, plan: ActionPlan, expect?: string): Promise<{ changeId: string; affected: number }> {
+  return request(`${base(id)}/actions/apply`, jsonInit("POST", { plan, actor: "user", ...(expect ? { expect } : {}) }));
 }
 
 export async function fetchChanges(id: string, signal?: AbortSignal): Promise<ChangeRecord[]> {

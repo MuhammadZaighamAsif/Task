@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { AlreadyUndoneError, NotUndoableError, NothingToChangeError, PlanError, RowLimitError } from "./errors";
+import { AlreadyUndoneError, NotUndoableError, NothingToChangeError, PlanError, RowLimitError, StalePreviewError } from "./errors";
 import { ROW_ID_COLUMN } from "./engine";
 import { applyAction, applyActionDetailed, buildPreview, createDatasetFromRows, getDataset, getDatasetBySlug, loadAllRows, loadFirstRows, undoChange, updateDataset, type Db } from "./store";
 import type { Column, RowData } from "./types";
@@ -197,7 +197,7 @@ describe("store: preview and apply", () => {
     const many: RowData[] = Array.from({ length: 700 }, (_, i) => ({ name: `n${i}`, status: "x", amount: null }));
     const f = fakeDb("pro", (t, op, call) => t === "dataset_rows" && op === "upsert" && call === 2);
     const id = await createDatasetFromRows(f.db, { ownerId: "owner", name: "Big", sourceFilename: null, columns, rows: many, summary: "x" });
-    await expect(applyAction(f.db, { ...base, datasetId: id, plan: { kind: "update", where: { filters: [], match: "all" }, set: { status: "y" } } })).rejects.toThrow();
+    await expect(applyAction(f.db, { ...base, datasetId: id, plan: { kind: "update", where: { filters: [], match: "all", all: true }, set: { status: "y" } } })).rejects.toThrow();
     const log = f.tables.dataset_changes.find((c) => c.kind === "update")!;
     expect(log.affected).toBe(300);
     expect(String(log.summary)).toContain("partly applied");
@@ -532,5 +532,31 @@ describe("dataset URL names (slugs)", () => {
     const id = await make(f.db, "Sales");
     const renamed = await updateDataset(f.db, { ownerId: "owner", datasetId: id, name: "SALES" });
     expect(renamed.slug).toBe("sales");
+  });
+});
+
+describe("store: preview fingerprint", () => {
+  it("applies when the data still matches the preview", async () => {
+    const { db, datasetId } = await setup();
+    const plan = { kind: "update" as const, where: unpaid, set: { status: "Overdue" } };
+    const preview = await buildPreview(db, datasetId, plan, "owner");
+    expect(preview.fingerprint).toBeTruthy();
+    await expect(applyAction(db, { ...base, datasetId, plan, expectFingerprint: preview.fingerprint })).resolves.toMatchObject({ affected: preview.affected });
+  });
+
+  it("refuses with a stale-preview error when a row changed after the preview", async () => {
+    const { db, datasetId } = await setup();
+    const plan = { kind: "update" as const, where: unpaid, set: { status: "Overdue" } };
+    const preview = await buildPreview(db, datasetId, plan, "owner");
+    // Someone edits one of the matching rows in between.
+    const [first] = (await loadAllRows(db, datasetId)).filter((r) => r.data.status === "Unpaid");
+    await applyAction(db, { ...base, datasetId, plan: { kind: "update", where: { filters: [{ column: ROW_ID_COLUMN, op: "eq", value: first.id }], match: "all" }, set: { amount: 1 } } });
+    await expect(applyAction(db, { ...base, datasetId, plan, expectFingerprint: preview.fingerprint })).rejects.toBeInstanceOf(StalePreviewError);
+    expect((await rowsOf(db, datasetId)).filter((r) => r.status === "Overdue")).toHaveLength(0);
+  });
+
+  it("does not check anything when no fingerprint is sent", async () => {
+    const { db, datasetId } = await setup();
+    await expect(applyAction(db, { ...base, datasetId, plan: { kind: "update", where: unpaid, set: { status: "Overdue" } } })).resolves.toBeTruthy();
   });
 });
