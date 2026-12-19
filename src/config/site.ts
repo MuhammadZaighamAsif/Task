@@ -11,7 +11,11 @@ export const siteConfig = {
   audience: "small businesses that run on spreadsheets",
   /** Shown in the footer and legal pages. */
   company: "SheetPilot",
-  supportEmail: "support@example.com",
+  /**
+   * Where people write for help (footer, legal pages, billing errors). Set NEXT_PUBLIC_SUPPORT_EMAIL to a
+   * mailbox you really read; the fallback is only a placeholder.
+   */
+  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || "support@example.com",
 
   /** Public marketing navigation. */
   nav: [
@@ -47,7 +51,7 @@ export const siteConfig = {
     { id: "upload", icon: "Upload", title: "Upload Excel or CSV", description: "Drop in a file. Columns and types, such as dates and currency, are detected for you." },
     { id: "table", icon: "Table2", title: "A clean table to work in", description: "Search, sort, filter and edit rows without formulas that break." },
     { id: "export", icon: "Download", title: "Your data stays yours", description: "Export to Excel or CSV whenever you like. There is no lock-in." },
-    { id: "history", icon: "History", title: "Every change is logged", description: "See what changed and when, and reverse it with one click." },
+    { id: "history", icon: "History", title: "Every edit is logged", description: "See what changed and when, and undo an edit or an assistant change with one click." },
   ],
 
   faq: [
@@ -76,7 +80,7 @@ export const siteConfig = {
         "Up to 100 spreadsheets, 20,000 rows each",
         "500 AI messages per day",
         "50 data health checks per day",
-        "Full change history with undo",
+        "Change history with undo (your last 200 changes; Free shows the last 10)",
         "Fix all health-check issues in one step",
         "Weekly data health report by email",
         "7-day free trial, no card needed (first time only)",

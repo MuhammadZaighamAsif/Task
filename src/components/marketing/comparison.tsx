@@ -34,7 +34,7 @@ const ROWS: readonly Row[] = [
     criterion: "Undoing a mistake",
     byHand: "Ctrl+Z, until the file is closed.",
     chatbot: "Not applicable: your file is never touched.",
-    product: "Every change is logged and reversible in one click.",
+    product: "Every edit and assistant change is logged and can be undone in one click.",
   },
   {
     criterion: "Who can see your data",

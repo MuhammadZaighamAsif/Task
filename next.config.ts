@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 
 /**
  * Baseline security headers for every response. The Content-Security-Policy is
- * not set here: it needs a per-request nonce, so src/proxy.ts sets it (as
- * report-only until CSP_ENFORCE=true).
+ * not set here: src/proxy.ts sets it (as report-only until CSP_ENFORCE=true).
+ * It has no per-request nonce on purpose, so the public pages can stay cached.
  */
 const securityHeaders = [
   // Browsers must not guess content types (blocks MIME-sniffing attacks on uploads/exports).

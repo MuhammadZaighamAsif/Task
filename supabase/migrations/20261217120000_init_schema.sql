@@ -1,4 +1,5 @@
--- EchoReflex initial schema
+-- Initial schema, written for this project's first product (EchoReflex). The worlds, world_secrets
+-- and scene-art objects below are not used by SheetPilot and are dropped by 20261218120000_drop_legacy_worlds.sql.
 -- Tables: profiles, worlds, world_secrets, usage_counters, stripe_events
 -- Storage: scene-art bucket (Pro uploads)
 

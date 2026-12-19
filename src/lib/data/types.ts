@@ -75,7 +75,12 @@ export type Filter = {
   value?: CellValue | CellValue[];
 };
 
-export type Where = { filters: Filter[]; match: "all" | "any" };
+export type Where = {
+  filters: Filter[];
+  match: "all" | "any";
+  /** Only on an update or delete that deliberately targets every row (no filters). Never set by default. */
+  all?: true;
+};
 
 export type AggregateFn = "count" | "sum" | "avg" | "min" | "max";
 
@@ -116,7 +121,13 @@ export type QueryResult =
       /** How the rows were ordered (absent in results saved before charts existed). */
       sort?: { column: string; direction: "asc" | "desc" };
     }
-  | { kind: "value"; label: string; value: number | null }
+  | {
+      kind: "value";
+      label: string;
+      value: number | null;
+      /** Matching rows left out of a sum, average, lowest or highest because their value isn't a number. */
+      skipped?: number;
+    }
   | {
       kind: "groups";
       label: string;
@@ -126,6 +137,8 @@ export type QueryResult =
       valueColumn?: ResultColumn;
       /** Only count and sum can be added together into an "Other" bar. */
       fn?: AggregateFn;
+      /** Matching rows left out because their value isn't a number (see the "value" result). */
+      skipped?: number;
     }
   | {
       kind: "compare";
@@ -159,13 +172,28 @@ export type RowActionPlan =
  */
 export type SchemaActionPlan =
   | { kind: "add_column"; column: Column }
-  | { kind: "delete_column"; column: string };
+  | { kind: "delete_column"; column: string }
+  /** Only the label changes; the key stays, so no row values are touched and Undo restores the old name. */
+  | { kind: "rename_column"; column: string; label: string };
 
 export type ActionPlan = RowActionPlan | SchemaActionPlan;
 
 export function isSchemaPlan(plan: ActionPlan): plan is SchemaActionPlan {
-  return plan.kind === "add_column" || plan.kind === "delete_column";
+  return plan.kind === "add_column" || plan.kind === "delete_column" || plan.kind === "rename_column";
 }
+
+/**
+ * "Copy rows from another sheet into this one". Only the assistant route sees it: it is turned into an
+ * ordinary `insert` plan (read from the real rows by code, never typed out by the model) before the preview.
+ */
+export type CopyRowsPlan = {
+  kind: "copy_rows";
+  from: { datasetId: string };
+  /** Source column key -> column key of this sheet. */
+  mapping: { from: string; to: string }[];
+  /** Narrows the rows of the other sheet (optional). */
+  where?: Where;
+};
 
 export type RowChange = {
   rowId: string | null; // null for rows that will be inserted
@@ -178,6 +206,8 @@ export type ActionPreview = {
   /** Plain-language description, e.g. "Mark 12 customers as Overdue". */
   summary: string;
   affected: number;
+  /** Identifies exactly what this preview shows. Sent back on confirm so a change made in between is caught. */
+  fingerprint?: string;
   /** First N changes for display (N = PREVIEW_LIMIT). */
   changes: RowChange[];
   truncated: boolean;

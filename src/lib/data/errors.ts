@@ -78,6 +78,14 @@ export class NotUndoableError extends Error {
   }
 }
 
+/** The data changed after the preview was made, so confirming would not do what was shown (HTTP 409 `stale_preview`). */
+export class StalePreviewError extends Error {
+  constructor(message = "The data changed since this preview was made. Ask again to see the current changes.") {
+    super(message);
+    this.name = "StalePreviewError";
+  }
+}
+
 /** A database call failed. The message is internal; routes return a generic one. */
 export class StorageError extends Error {
   /** How many changes were already written before the failure (partial writes). */

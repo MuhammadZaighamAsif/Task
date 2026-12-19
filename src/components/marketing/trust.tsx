@@ -11,7 +11,7 @@ const POINTS: readonly { icon: LucideIcon; title: string; description: string }[
   {
     icon: History,
     title: "One-click undo",
-    description: "Every change, yours or the assistant's, is recorded in a history log and can be reversed.",
+    description: "Every edit, yours or the assistant's, is recorded in a history log and can be undone. Imports and deleted spreadsheets are not covered.",
   },
   {
     icon: Calculator,

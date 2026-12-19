@@ -26,6 +26,7 @@ import {
   type ColumnType,
   type ComparePlan,
   type CompareMode,
+  type CopyRowsPlan,
   type DataRow,
   type DateBucket,
   type Filter,
@@ -223,6 +224,17 @@ function aggregateValues(fn: AggregateFn, rows: DataRow[], column: Column | unde
   return Math.max(...nums);
 }
 
+/** Matching rows whose cell has something in it that isn't a number, so a sum, average, lowest or highest leaves it out. */
+function skippedNonNumbers(fn: AggregateFn, rows: DataRow[], column: Column | undefined): number {
+  if (fn === "count" || !column) return 0;
+  let skipped = 0;
+  for (const r of rows) {
+    const cell = r.data[column.key];
+    if (!isEmptyCell(cell) && typeof comparable(cell, "number") !== "number") skipped += 1;
+  }
+  return skipped;
+}
+
 function groupKeyOf(value: CellValue | undefined, type: ColumnType): { id: string; key: CellValue } {
   if (isEmptyCell(value)) return { id: "\u0000empty", key: null };
   const c = comparable(value, type);
@@ -266,9 +278,11 @@ export function runQuery(rows: DataRow[], columns: Column[], plan: QueryPlan): Q
           else groups.set(id, { key, rows: [row] });
         }
         const out: { key: CellValue; value: number }[] = [];
+        let skipped = 0;
         for (const g of groups.values()) {
           const value = aggregateValues(fn, g.rows, column);
           if (value !== null) out.push({ key: g.key, value });
+          skipped += skippedNonNumbers(fn, g.rows, column);
         }
         let kept: { key: CellValue; value: number }[];
         if (bucket) {
@@ -288,10 +302,12 @@ export function runQuery(rows: DataRow[], columns: Column[], plan: QueryPlan): Q
           ...(groupMeta ? { groupColumn: { ...groupMeta, ...(bucket ? { bucket } : {}) } } : {}),
           ...(valueMeta ? { valueColumn: valueMeta } : {}),
           fn,
+          ...(skipped > 0 ? { skipped } : {}),
         };
       }
     }
-    return { kind: "value", label, value: aggregateValues(fn, matched, column) };
+    const skipped = skippedNonNumbers(fn, matched, column);
+    return { kind: "value", label, value: aggregateValues(fn, matched, column), ...(skipped > 0 ? { skipped } : {}) };
   }
 
   const sortCol = plan.sort ? byKey.get(plan.sort.column) : undefined;
@@ -511,12 +527,28 @@ export function validateQuery(plan: unknown, columns: Column[]): Check<{ plan: Q
   return { ok: true, plan: out };
 }
 
+/**
+ * An update or delete must name the rows it touches. An empty filter list would hit every row, so it is
+ * accepted only when the plan says `"all": true` on purpose (the model is told to do that only when the
+ * user explicitly asked for all rows). The flag is kept on the validated plan so a second validation passes.
+ */
+function requireTarget(rawWhere: unknown, where: Where): Check<{ where: Where }> | Failure {
+  if (where.filters.length > 0) return { ok: true, where };
+  if (isRecord(rawWhere) && rawWhere.all === true) return { ok: true, where: { ...where, all: true } };
+  return {
+    ok: false,
+    error: 'An update or delete needs at least one filter that says which rows it applies to. Only if the user explicitly asked for ALL rows, set "all": true inside "where".',
+  };
+}
+
 /** Validate a write plan (update / insert / delete) and coerce all values to column types. */
 export function validatePlan(plan: unknown, columns: Column[]): Check<{ plan: ActionPlan }> | Failure {
   if (!isRecord(plan)) return { ok: false, error: "That change couldn't be understood." };
 
   if (plan.kind === "update") {
-    const w = validateWhere(plan.where, columns);
+    const checked = validateWhere(plan.where, columns);
+    if (!checked.ok) return checked;
+    const w = requireTarget(plan.where, checked.where);
     if (!w.ok) return w;
     if (!isRecord(plan.set) || Object.keys(plan.set).length === 0) {
       return { ok: false, error: "Say which columns to change and what to set them to." };
@@ -533,7 +565,9 @@ export function validatePlan(plan: unknown, columns: Column[]): Check<{ plan: Ac
   }
 
   if (plan.kind === "delete") {
-    const w = validateWhere(plan.where, columns);
+    const checked = validateWhere(plan.where, columns);
+    if (!checked.ok) return checked;
+    const w = requireTarget(plan.where, checked.where);
     if (!w.ok) return w;
     return { ok: true, plan: { kind: "delete", where: w.where } };
   }
@@ -584,7 +618,19 @@ export function validatePlan(plan: unknown, columns: Column[]): Check<{ plan: Ac
     return { ok: true, plan: { kind: "delete_column", column: col.key } };
   }
 
-  return { ok: false, error: 'A change should be "update", "insert", "delete", "add_column" or "delete_column".' };
+  if (plan.kind === "rename_column") {
+    const col = resolveColumn(plan.column, columns);
+    if (!col) return unknownColumn(plan.column, columns);
+    const label = typeof plan.label === "string" ? plan.label.trim() : typeof plan.new_label === "string" ? plan.new_label.trim() : "";
+    if (label.length < 1 || label.length > 80) return { ok: false, error: "A column needs a name of 1 to 80 characters." };
+    if (label === col.label) return { ok: false, error: `The column is already called "${label}".` };
+    if (columns.some((c) => c.key !== col.key && c.label.trim().toLowerCase() === label.toLowerCase())) {
+      return { ok: false, error: `There is already a column called "${label}".` };
+    }
+    return { ok: true, plan: { kind: "rename_column", column: col.key, label } };
+  }
+
+  return { ok: false, error: 'A change should be "update", "insert", "delete", "add_column", "delete_column" or "rename_column".' };
 }
 
 // ---------------------------------------------------------------------------
@@ -637,6 +683,7 @@ export function describeAction(plan: ActionPlan, affected: number, columns: Colu
   const label = (key: string) => columns.find((c) => c.key === key)?.label ?? key;
   if (plan.kind === "add_column") return `Add a ${plan.column.type} column called "${plan.column.label}"`;
   if (plan.kind === "delete_column") return `Delete the "${label(plan.column)}" column`;
+  if (plan.kind === "rename_column") return `Rename the "${label(plan.column)}" column to "${plan.label}"`;
   if (plan.kind === "update") {
     const sets = Object.entries(plan.set).map(([k, v]) => `${label(k)} to ${describeValue(v)}`);
     return `Update ${pluralRows(affected)}: set ${sets.join(" and ")}`;
@@ -834,5 +881,102 @@ export function runCompare(
     rows: hits.slice(0, MAX_QUERY_LIMIT),
     columns,
     values: [],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Copying rows from another sheet (turned into a normal insert before the preview)
+// ---------------------------------------------------------------------------
+
+/** Validate a copy plan against this sheet and the sheets the user selected. */
+export function validateCopy(
+  plan: unknown,
+  columns: Column[],
+  others: readonly CompareSheet[],
+): Check<{ plan: CopyRowsPlan; other: CompareSheet }> | Failure {
+  if (!isRecord(plan)) return { ok: false, error: "That copy couldn't be understood." };
+  if (others.length === 0) {
+    return { ok: false, error: 'No other sheet is selected, so there is nothing to copy from. Use an "answer" that tells the user to pick one under "Also use another sheet".' };
+  }
+  const sheetList = others.map((s) => `"${s.name.slice(0, 60)}" (id ${s.id})`).join(", ");
+
+  const fromRef = isRecord(plan.from) ? plan.from : {};
+  const ref = fromRef.datasetId ?? fromRef.dataset ?? fromRef.id ?? fromRef.name;
+  const refText = typeof ref === "string" ? ref.trim() : "";
+  const sheet =
+    others.find((s) => s.id === refText.toLowerCase()) ?? others.find((s) => s.name.trim().toLowerCase() === refText.toLowerCase());
+  if (!sheet) {
+    return { ok: false, error: `Say which sheet to copy from, using {"from":{"datasetId":"<id>"}}. The sheets are: ${sheetList}.` };
+  }
+
+  if (!Array.isArray(plan.mapping) || plan.mapping.length === 0) {
+    return { ok: false, error: `"mapping" must list which column of ${sheet.name.slice(0, 60)} goes into which column of this table.` };
+  }
+  const mapping: CopyRowsPlan["mapping"] = [];
+  const usedTargets = new Set<string>();
+  for (const item of plan.mapping) {
+    if (!isRecord(item)) return { ok: false, error: 'Each mapping needs {"from":"<key in the other sheet>","to":"<key in this table>"}.' };
+    const source = resolveColumn(item.from, sheet.columns);
+    if (!source) {
+      const shown = typeof item.from === "string" ? `"${item.from.slice(0, 60)}"` : "that";
+      return { ok: false, error: `There's no column called ${shown} in ${sheet.name.slice(0, 60)}. Its columns are: ${columnList(sheet.columns)}.` };
+    }
+    const target = resolveColumn(item.to, columns);
+    if (!target) return unknownColumn(item.to, columns);
+    if (usedTargets.has(target.key)) return { ok: false, error: `${target.label} is used twice. Each column of this table can receive only one column.` };
+    usedTargets.add(target.key);
+    mapping.push({ from: source.key, to: target.key });
+  }
+
+  const out: CopyRowsPlan = { kind: "copy_rows", from: { datasetId: sheet.id }, mapping };
+  if (plan.where !== undefined && plan.where !== null) {
+    const w = validateWhere(plan.where, sheet.columns);
+    if (!w.ok) return w;
+    if (w.where.filters.length > 0) out.where = w.where;
+  }
+  return { ok: true, plan: out, other: sheet };
+}
+
+export type CopyRowsOutcome = {
+  rows: RowData[];
+  /** Rows of the other sheet that matched (before the per-message cap). */
+  matched: number;
+  /** Columns of the other sheet that were not copied anywhere. */
+  leftOut: Column[];
+  /** Values that could not be stored in the column they were mapped to; those cells stay empty. */
+  unconvertible: number;
+};
+
+/**
+ * Read the rows to add from the real rows of the other sheet. Values are converted to the type of the
+ * column they land in; the model never writes a cell. At most MAX_INSERT_ROWS rows are taken.
+ */
+export function buildCopiedRows(sourceRows: DataRow[], source: CompareSheet, columns: Column[], plan: CopyRowsPlan): CopyRowsOutcome {
+  const matchedRows = plan.where ? filterRows(sourceRows, plan.where, source.columns) : sourceRows;
+  const mapped = new Set(plan.mapping.map((m) => m.from));
+  let unconvertible = 0;
+  const rows: RowData[] = [];
+
+  for (const src of matchedRows) {
+    if (rows.length >= MAX_INSERT_ROWS) break;
+    const row: RowData = Object.fromEntries(columns.map((c) => [c.key, null]));
+    for (const m of plan.mapping) {
+      const target = columns.find((c) => c.key === m.to);
+      if (!target) continue;
+      const raw = src.data[m.from];
+      if (isEmptyCell(raw ?? null)) continue;
+      const parsed = parseValue(raw, target.type);
+      if (parsed.ok) row[target.key] = parsed.value;
+      else unconvertible += 1;
+    }
+    if (Object.values(row).every((v) => v === null)) continue;
+    rows.push(row);
+  }
+
+  return {
+    rows,
+    matched: matchedRows.length,
+    leftOut: source.columns.filter((c) => !mapped.has(c.key)),
+    unconvertible,
   };
 }

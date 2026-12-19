@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { AiResult, AiTurn } from "@/lib/ai/gemini";
 import type { ActionPlan, ActionPreview, Column, DataRow, QueryPlan, QueryResult } from "@/lib/data/types";
 import {
+  answerProblem,
+  skippedNote,
   buildActionReply,
+  buildCopyNotes,
   buildDataSystemPrompt,
   buildMultiReply,
   buildRetryTurns,
@@ -227,15 +230,13 @@ describe("query replies", () => {
   });
 
   it("adds the computed numbers after a number-free intro", () => {
-    expect(renderQueryReply("Here are your overdue customers.", rows)).toBe(
-      `Here are your overdue customers. ${describeQueryResult(rows)}`,
-    );
+    // A sentence with no placeholder is not used: only the reply the system writes is shown.
+    expect(renderQueryReply("Here are your overdue customers.", rows)).toBe(describeQueryResult(rows));
     expect(renderQueryReply("", rows)).toBe(describeQueryResult(rows));
   });
 
   it("does not repeat the row count when exactly one row is shown in full", () => {
     const one = { ...rows, total: 1, rows: makeRows(1) };
-    expect(renderQueryReply("Here is the row for that customer.", one)).toBe("Here is the row for that customer.");
     expect(renderQueryReply("", one)).toBe("Found 1 row.");
     expect(renderQueryReply("Here is the row for that customer. Found {total} row.", one)).toBe("Here is the row for that customer.");
     expect(renderQueryReply("There are {total} unpaid invoices.", { ...one, total: 12, rows: makeRows(12) })).toBe("There are 12 unpaid invoices.");
@@ -502,5 +503,116 @@ describe("describing a single row", () => {
     expect(isFaithfulDescription("Imran Butt owes 9,999 and is in Lahore.", row, columns)).toBe(false);
     expect(isFaithfulDescription("ok", row, columns)).toBe(false);
     expect(isFaithfulDescription("x".repeat(701), row, columns)).toBe(false);
+  });
+});
+
+describe("rename and copy prompts", () => {
+  const base = { datasetName: "Tasks", columns, rowCount: 3, sampleRows: [], today: "2026-12-19" };
+
+  it("offers rename_column and tells the model never to add a column for a rename", () => {
+    const prompt = buildDataSystemPrompt(base);
+    expect(prompt).toContain('"kind": "rename_column"');
+    expect(prompt).toContain("Never add a new column for a rename");
+  });
+
+  it("offers copy_rows only when another sheet is selected", () => {
+    expect(buildDataSystemPrompt(base)).not.toContain("copy_rows");
+    const withOther = buildDataSystemPrompt({
+      ...base,
+      otherSheets: [{ id: "11111111-1111-4111-8111-111111111111", name: "Customers", columns, rowCount: 9, sampleRows: [] }],
+    });
+    expect(withOther).toContain("copy_rows");
+    expect(withOther).toContain("Never type the other sheet's rows yourself");
+  });
+
+  it("rejects a copy plan when no other sheet is selected", async () => {
+    const reply = JSON.stringify({ type: "action", plan: { kind: "copy_rows", from: { datasetId: "x" }, mapping: [] }, text: "Copy." });
+    const ask = vi.fn(async (): Promise<AiResult> => ({ ok: true, text: reply }));
+    const out = await resolveIntent({
+      turns: [{ role: "user", text: "add the customers" }],
+      ask,
+      validateQuery: () => ({ ok: false, error: "no" }),
+      validatePlan: () => ({ ok: false, error: "no" }),
+    });
+    expect(out.ok).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("buildCopyNotes", () => {
+  const amount: Column = { key: "amount", label: "Amount", type: "currency" };
+  it("names the columns that were not copied", () => {
+    const text = buildCopyNotes({ sourceName: "Customers", matched: 5, copied: 5, leftOut: [amount], unconvertible: 0, maxRows: 200 });
+    expect(text).toContain('"Amount"');
+    expect(text).toContain("Add a column for it first");
+  });
+  it("is empty when everything came across", () => {
+    expect(buildCopyNotes({ sourceName: "C", matched: 5, copied: 5, leftOut: [], unconvertible: 0, maxRows: 200 })).toBe("");
+  });
+  it("says when the row cap cut the copy short", () => {
+    const text = buildCopyNotes({ sourceName: "C", matched: 500, copied: 200, leftOut: [], unconvertible: 2, maxRows: 200 });
+    expect(text).toContain("first 200 of 500");
+    expect(text).toContain("2 values");
+  });
+});
+
+describe("claims the model could slip into a reply", () => {
+  const value: QueryResult = { kind: "value", label: "Total Amount", value: 350.5 };
+
+  it("drops a model sentence that has no placeholder or that spells out a number", () => {
+    expect(renderQueryReply("Your biggest debtor is Acme Ltd and they must pay.", value)).toBe(describeQueryResult(value));
+    expect(renderQueryReply("That is about three hundred fifty.", value)).toBe(describeQueryResult(value));
+    expect(renderQueryReply("You are owed {value} in total.", value)).toBe("You are owed 350.5 in total.");
+  });
+
+  it("adds a sentence, written in code, about rows left out of a sum", () => {
+    const withSkips: QueryResult = { kind: "value", label: "Total Amount", value: 350.5, skipped: 2 };
+    expect(skippedNote(withSkips)).toBe("2 matching rows were left out because their values aren't numbers.");
+    expect(renderQueryReply("You are owed {value}.", withSkips)).toContain("2 matching rows were left out");
+    expect(skippedNote({ kind: "value", label: "x", value: 1, skipped: 1 })).toBe("1 matching row was left out because its value isn't a number.");
+    expect(skippedNote(value)).toBe("");
+  });
+
+  it("refuses an answer that states a number nobody gave", () => {
+    expect(answerProblem("You have 14 duplicate rows and total sales of 5,000.", "How many duplicates do I have?")).toContain("14");
+    expect(answerProblem("Press the Health check button to see duplicates.", "duplicates?")).toBeNull();
+    // Numbers the user wrote, list markers and the system's own limits are fine.
+    expect(answerProblem("You asked about 2025. I can answer up to 3 questions at a time.", "What happened in 2025?")).toBeNull();
+    expect(answerProblem("1. Open the table\n2. Press Health check", "how?")).toBeNull();
+  });
+
+  it("retries once when an answer states a number, then uses the corrected reply", async () => {
+    const ask = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, text: JSON.stringify({ type: "answer", text: "You have 14 duplicates." }) })
+      .mockResolvedValueOnce({ ok: true, text: JSON.stringify({ type: "answer", text: "Press the Health check button to find duplicates." }) });
+    const resolved = await resolveIntent({
+      turns: [{ role: "user", text: "Do I have duplicates?" }],
+      ask,
+      validateQuery: () => ({ ok: false, error: "no" }),
+      validatePlan: () => ({ ok: false, error: "no" }),
+    });
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(resolved).toMatchObject({ ok: true, intent: { type: "answer", text: "Press the Health check button to find duplicates." } });
+  });
+});
+
+describe("describing one row without inventing facts", () => {
+  const cols: Column[] = [
+    { key: "name", label: "Name", type: "text" },
+    { key: "amount", label: "Amount", type: "currency" },
+    { key: "due", label: "Due", type: "date" },
+  ];
+  const sara = { name: "Sara Khan", amount: 1200, due: "2026-01-07" };
+
+  it("does not accept a number that only appears inside another number", () => {
+    expect(isFaithfulDescription("Sara Khan owes 2 invoices and is late by 7 days.", sara, cols)).toBe(false);
+    expect(isFaithfulDescription("Sara Khan owes 1,200 and it is due on 2026-01-07.", sara, cols)).toBe(true);
+  });
+
+  it("rejects numbers in words and a guessed gender", () => {
+    expect(isFaithfulDescription("Sara Khan owes 1,200 and it is overdue by two weeks.", sara, cols)).toBe(false);
+    expect(isFaithfulDescription("Sara Khan owes 1,200 and she has not paid yet.", sara, cols)).toBe(false);
+    expect(isFaithfulDescription("Sara Khan owes 1,200 and they have not paid yet.", sara, cols)).toBe(true);
   });
 });

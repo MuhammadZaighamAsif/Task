@@ -4,7 +4,7 @@
 
 Small businesses keep their customers, orders and stock in spreadsheets. Spreadsheets are easy to break, hard to search, and risky to hand to an AI that might silently rewrite them. SheetPilot imports an Excel or CSV file, shows it as a clean table, and lets the owner ask questions or request changes in plain English. Every answer is calculated from the data, every change is previewed before it happens, and every change can be undone.
 
-> **Status:** working product, tested locally end to end against real Supabase, Gemini and Stripe (test mode) accounts. It has **not been deployed yet**; see [Deploying](#deploying-to-vercel).
+> **Status:** working product, tested end to end against real Supabase, Gemini and Stripe (test mode) accounts, and deployed at https://sheetpilot-three.vercel.app. Before taking real customers, work through [LAUNCH.md](LAUNCH.md): custom email sending, Stripe live mode, Vercel plan and the other account settings the code cannot do for you.
 
 ---
 
@@ -161,6 +161,8 @@ supabase/migrations/      database schema (RLS on every table)
 
 ## Deploying to Vercel
 
+The full step-by-step list (Vercel variables, Supabase redirect URLs and SMTP, Stripe live mode, Resend, a way to test the weekly email) is in [LAUNCH.md](LAUNCH.md). The short version:
+
 1. Import the repo into Vercel and set every variable from `.env.example` (use `NEXT_PUBLIC_APP_URL=https://your-domain`).
 2. In Supabase: set the Site URL and add `https://your-domain/auth/callback` to the redirect URLs.
 3. In Stripe: add the webhook endpoint for your domain and set `STRIPE_WEBHOOK_SECRET`.
@@ -173,7 +175,7 @@ Honest list of what this version does not do, and what to do before a real launc
 - **Up to 3 questions and one change per message.** Anything beyond that is left for the next message, and the assistant says so.
 - **No formulas are kept** (values are imported); imports are limited to 5 MB and 20,000 rows. Google Sheets import reads one tab per link.
 - **Gemini free tier:** Google may use free-tier prompts to improve its products. For real customer data use a paid key and review Google's data terms. Only column names, row counts and up to 15 sample rows are sent (plus the one matching row when a question is about a single record, so it can be described in words), never the full dataset.
-- **Email confirmation is on** and anonymous sign-ins are off. Supabase's built-in email sender is heavily rate-limited (a few messages an hour), so configure custom SMTP (Resend, Postmark, SES) before real users sign up.
+- **Email confirmation is on** and anonymous sign-ins are off. Supabase's built-in email sender is heavily rate-limited (a few messages an hour), so configure custom SMTP (Resend, Postmark, SES) before real users sign up. [LAUNCH.md](LAUNCH.md) has the Resend settings. The weekly health report is sent by the app through the Resend API and needs `RESEND_API_KEY`, `EMAIL_FROM` and `CRON_SECRET`.
 - **Content-Security-Policy is report-only** by default (`CSP_ENFORCE=true` turns it on). Check the browser console for violations on every page before enforcing; the other security headers are always set. The policy has no per-request nonce on purpose: a nonce would force every page to be rendered on every visit and stop the public pages (home, pricing, help, legal, free health check) being served from the CDN cache. It allows inline scripts (`'unsafe-inline'`), so enforcing it gives less script protection than a nonce policy would.
 - **`npm audit`** reports advisories in ExcelJS's sub-dependencies (zip handling). They sit in code paths this app does not use (uploads are read in memory, never extracted to disk), so they are not exploitable here. Re-check when ExcelJS releases an update.
 - **Usage counters** keep historical database names (`npc_message`, `generation`, `regeneration`) that are mapped to AI messages, health checks and file imports in `src/lib/plans.ts`.
