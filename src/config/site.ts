@@ -15,7 +15,7 @@ export const siteConfig = {
    * Where people write for help (footer, legal pages, billing errors). Set NEXT_PUBLIC_SUPPORT_EMAIL to a
    * mailbox you really read; the fallback is only a placeholder.
    */
-  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || "support@example.com",
+  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || "zaighamasif06@gmail.com",
 
   /** Public marketing navigation. */
   nav: [

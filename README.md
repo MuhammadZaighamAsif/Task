@@ -15,7 +15,6 @@ Small businesses keep customers, orders and stock in spreadsheets. Spreadsheets 
 - [Deployment](#deployment)
 - [Project structure](#project-structure)
 - [Security](#security)
-- [Performance](#performance)
 - [Testing](#testing)
 - [Known limitations](#known-limitations)
 - [Roadmap](#roadmap)
@@ -73,7 +72,7 @@ Next.js 16 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS 4 · 
 
 ## Getting started
 
-**Requirements:** Node.js 20 or later, and accounts for [Supabase](https://supabase.com), [Google AI Studio](https://aistudio.google.com/apikey) and [Stripe](https://dashboard.stripe.com/test) (test mode).
+**Requirements:** Node.js 20.9 or later, and accounts for [Supabase](https://supabase.com), [Google AI Studio](https://aistudio.google.com/apikey) and [Stripe](https://dashboard.stripe.com/test) (test mode).
 
 ```bash
 npm install
@@ -168,7 +167,7 @@ curl -i -H "Authorization: Bearer YOUR_CRON_SECRET" https://your-domain/api/cron
 - **Content-Security-Policy:** open every page with the browser console open and look for violations, then set `CSP_ENFORCE=true`.
 - **Gemini:** switch to a paid key and review Google's data terms (see [Known limitations](#known-limitations)).
 - **Stripe live mode:** live mode is a separate account state with its own products, prices, keys, webhook and customer portal. Recreate them, replace `STRIPE_SECRET_KEY`, both price ids and `STRIPE_WEBHOOK_SECRET`, redeploy, and confirm with one small real payment that you then refund.
-- **Legal pages:** make sure `/privacy` and `/terms` name a real contact address (`NEXT_PUBLIC_SUPPORT_EMAIL`) and match how data is actually handled.
+- **Legal pages and support address:** the footer, help center, privacy policy and terms show `NEXT_PUBLIC_SUPPORT_EMAIL`, which falls back to the default in `src/config/site.ts`. Set the variable to use a different address. Make sure `/privacy` and `/terms` match how data is actually handled.
 - **Operations:** know what backups your Supabase plan keeps, and decide where errors are monitored (Vercel logs at minimum) and by whom.
 
 ## Project structure
@@ -201,44 +200,35 @@ supabase/migrations/      database schema (RLS on every table)
 
 ## Security
 
-- **Row Level Security on every table.** Users can read and write only their own rows, and the `anon` role can read nothing.
-- **Server-side authorization** on every API route through a single helper; plan limits and usage are enforced on the server, with the database as a backstop for spreadsheet and row limits.
+- **Row Level Security** is enabled on the application tables, with policies that scope access to the owning user.
+- **Server-side authorization.** Dataset API routes authorize through shared helpers (`authorize`, `authorizeDataset` in `src/lib/data/http.ts`). Plan limits and usage are enforced on the server, with the database as a backstop for spreadsheet and row limits.
 - **The AI is untrusted input.** Its output is parsed and validated against the real column list before anything runs, and every write is validated again when it is applied.
-- **Secrets stay on the server.** Only the publishable Supabase key is public. The service-role key is used only for account deletion, usage refunds, the Stripe webhook and the weekly report.
+- **Secrets stay on the server.** Only the publishable Supabase key is public. The service-role client is used only in server code (account deletion, billing, usage metering and the weekly report).
 - **Stripe webhook** verifies the signature and is idempotent (processed event ids are stored).
 - **Uploads:** type and size are checked, and files are parsed in memory and never written to disk.
 - **HTTP headers:** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`, and a Content-Security-Policy (report-only until `CSP_ENFORCE=true`).
 - **Destructive actions** such as account deletion require typing the account email, check the request origin, and are blocked while a paid subscription is active.
 - **Session checks.** Pages and data routes verify the signed session token locally, without a network round trip. Account deletion and billing ask the Supabase Auth server directly, so a signed-out or revoked session cannot use them.
 
-## Performance
-
-- **One lookup per request.** The signed-in user, plan and profile are read once per request and shared by the layout, the page and the header.
-- **Rows on first paint.** The spreadsheet page reads its first page of rows on the server, in parallel with the dataset, so the table renders filled.
-- **Minimal edits.** Changing or deleting one row reads only that row. Inserts read a count and the last position, and the row count is recalculated only when rows were added or removed.
-- **Lazy reads for the assistant.** The model receives a 15-row sample, and the full table is loaded only when an answer needs it (a calculation or a change preview). When a full read is needed, pages are fetched in parallel.
-- **No refetch after a cell edit.** The table already holds the saved row, so only the change history is marked stale.
-- **Shared requests.** The table and the assistant share one in-flight request for the dataset summary, and the history list is not refetched when nothing has changed.
-
 ## Testing
 
-`npm run check` runs the type checker, ESLint and the Vitest suite (800+ tests covering column and currency detection, the query and action engine, undo logic, the health check, parsing, billing and webhook mapping, formatting, and the assistant's prompt and reply logic). The end-to-end flow (sign up, upload, ask, preview, confirm, undo, health check, upgrade, billing) was also exercised manually against real Supabase, Gemini and Stripe (test mode) accounts.
+`npm run check` runs the type checker, ESLint and the Vitest suite (800+ tests covering column and currency detection, the query and action engine, undo logic, the health check, parsing, billing and webhook mapping, formatting, and the assistant's prompt and reply logic).
 
 ### Evaluating the assistant
 
-`src/lib/ai/eval/` contains about 30 synthetic conversations (questions, changes, several requests in one message, other sheets, vague or unsafe requests). They run through the real prompt, validation and engine, and the results are checked against the expected numbers and the change that would be previewed.
+`src/lib/ai/eval/` contains 33 synthetic scenarios (questions, changes, several requests in one message, other sheets, vague or unsafe requests). They run through the real prompt, validation and engine, and the results are checked against the expected numbers and the change that would be previewed.
 
 - **Always on (`npm test`).** A scripted model returns the expected reply for each scenario, so this verifies everything around the model: what the app accepts, refuses, retries and computes.
-- **Against the real model (`npm run eval:ai`).** Calls Gemini using the key in `.env.local` (about 30 requests, synthetic data only) and writes a pass/fail table to `test-results/ai-eval-latest.md`. Run it before and after changing the prompt or the model. `AI_EVAL_RUNS=3` tries each scenario three times, `AI_EVAL_MIN=0.9` sets the pass mark (default 0.85), and `AI_EVAL_ONLY=rename` runs only matching scenarios.
+- **Against the real model (`npm run eval:ai`).** Calls Gemini using the key in `.env.local` (one or more requests per scenario, synthetic data only) and writes a pass/fail table to `test-results/ai-eval-latest.md`. Run it before and after changing the prompt or the model. `AI_EVAL_RUNS=3` tries each scenario three times, `AI_EVAL_MIN=0.9` sets the pass mark (default 0.85), and `AI_EVAL_ONLY=rename` runs only matching scenarios.
 
 ## Known limitations
 
 - **Per message:** up to three questions and one change. Anything beyond that is left for the next message, and the assistant says so.
 - **Imports:** formulas are not preserved (values are imported). Files are limited to 5 MB and 20,000 rows, and a Google Sheets link imports one tab.
 - **Gemini free tier:** Google may use free-tier prompts to improve its products. Use a paid key and review Google's data terms before handling real customer data. Only column names, row counts and up to 15 sample rows are sent (plus the one matching row when a question is about a single record, so it can be described in words), never the full dataset.
-- **Email:** email confirmation is required and anonymous sign-ins are disabled. Configure custom SMTP before real users sign up (see [Email](#email)).
+- **Email:** Supabase's built-in sender is heavily rate limited. Configure custom SMTP before real users sign up (see [Email](#email)). The local Supabase config in `supabase/config.jsonc` has email confirmation off; enable it in the hosted project if you want it.
 - **Content-Security-Policy** is report-only by default. The policy deliberately has no per-request nonce, because a nonce would force every page to render on each visit and stop public pages from being served from the CDN cache. It therefore allows inline scripts (`'unsafe-inline'`), and enforcing it gives less script protection than a nonce-based policy.
-- **`npm audit`** reports advisories in ExcelJS's sub-dependencies (zip handling). They sit in code paths this app does not use, because uploads are read in memory and never extracted to disk. Re-check when ExcelJS publishes an update.
+- **`npm audit`** currently reports 8 advisories (6 moderate, 2 high) in production dependencies, all of them transitive dependencies of ExcelJS (`archiver`, `unzipper`, `uuid`, `glob`). No non-breaking fix is available. Uploads are parsed in memory and the app does not write extracted archive contents to disk. Re-check when ExcelJS publishes an update.
 - **Usage counters** keep historical database names (`npc_message`, `generation`, `regeneration`), which `src/lib/plans.ts` maps to AI messages, health checks and file imports.
 
 ## Roadmap
