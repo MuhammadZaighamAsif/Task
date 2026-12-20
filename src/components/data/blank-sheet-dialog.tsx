@@ -16,20 +16,32 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** Resolves with an error message to show, or null when the sheet was created. */
   onCreate: (input: { name: string; columns: BlankColumnInput[] }) => Promise<string | null>;
+  /** Wording for other uses of the same form (adding a tab). */
+  words?: Partial<typeof DEFAULT_WORDS>;
+};
+
+const DEFAULT_WORDS = {
+  title: "New blank sheet",
+  description: "Name your sheet and choose its columns. You can add rows by hand or ask the assistant to add them. Columns can be renamed later.",
+  nameLabel: "Sheet name",
+  namePlaceholder: "For example: Pet shop customers",
+  nameError: "Give the sheet a name.",
+  submit: "Create sheet",
+  busy: "Creating…",
 };
 
 /** Start a sheet from scratch: give it a name and choose its columns (or begin from a preset). */
-export function BlankSheetDialog({ open, onOpenChange, onCreate }: Props) {
+export function BlankSheetDialog({ open, onOpenChange, onCreate, words }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">{open ? <BlankForm onClose={() => onOpenChange(false)} onCreate={onCreate} /> : null}</DialogContent>
+      <DialogContent className="sm:max-w-lg">{open ? <BlankForm onClose={() => onOpenChange(false)} onCreate={onCreate} words={{ ...DEFAULT_WORDS, ...words }} /> : null}</DialogContent>
     </Dialog>
   );
 }
 
 type Draft = BlankColumnInput & { id: number };
 
-function BlankForm({ onClose, onCreate }: { onClose: () => void; onCreate: Props["onCreate"] }) {
+function BlankForm({ onClose, onCreate, words }: { onClose: () => void; onCreate: Props["onCreate"]; words: typeof DEFAULT_WORDS }) {
   const [name, setName] = useState("");
   const [nextId, setNextId] = useState(DEFAULT_BLANK_COLUMNS.length);
   const [columns, setColumns] = useState<Draft[]>(() => DEFAULT_BLANK_COLUMNS.map((c, id) => ({ ...c, id })));
@@ -53,7 +65,7 @@ function BlankForm({ onClose, onCreate }: { onClose: () => void; onCreate: Props
     if (busy) return;
     const filled = columns.filter((c) => c.label.trim() !== "");
     if (!name.trim()) {
-      setError("Give the sheet a name.");
+      setError(words.nameError);
       return;
     }
     if (filled.length === 0) {
@@ -74,18 +86,18 @@ function BlankForm({ onClose, onCreate }: { onClose: () => void; onCreate: Props
   return (
     <form method="post" onSubmit={submit} noValidate className="grid gap-4">
       <DialogHeader className="pr-8">
-        <DialogTitle>New blank sheet</DialogTitle>
-        <DialogDescription>Name your sheet and choose its columns. You can add rows by hand or ask the assistant to add them. Columns can be renamed later.</DialogDescription>
+        <DialogTitle>{words.title}</DialogTitle>
+        <DialogDescription>{words.description}</DialogDescription>
       </DialogHeader>
 
       <div className="grid gap-1.5">
-        <Label htmlFor="blank-name">Sheet name</Label>
+        <Label htmlFor="blank-name">{words.nameLabel}</Label>
         <Input
           id="blank-name"
           autoFocus
           autoComplete="off"
           maxLength={120}
-          placeholder="For example: Pet shop customers"
+          placeholder={words.namePlaceholder}
           value={name}
           disabled={busy}
           onChange={(event) => setName(event.target.value)}
@@ -172,7 +184,7 @@ function BlankForm({ onClose, onCreate }: { onClose: () => void; onCreate: Props
         </Button>
         <Button type="submit" disabled={busy} className="h-11 sm:h-9">
           {busy ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-          {busy ? "Creating…" : "Create sheet"}
+          {busy ? words.busy : words.submit}
         </Button>
       </DialogFooter>
     </form>

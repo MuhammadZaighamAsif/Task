@@ -1,5 +1,6 @@
 import type { ActionPreview, QueryResult } from "@/lib/data/types";
 import type { CopilotPart } from "@/lib/ai/data-copilot";
+import { parseTabChange, type TabChange } from "@/lib/data/workbook";
 import { isActionPreview, isQueryResult, parseParts } from "./api";
 
 export type PreviewState = "pending" | "applying" | "applied" | "cancelled" | "stale";
@@ -15,6 +16,8 @@ export type CopilotMessage = {
   parts?: CopilotPart[];
   /** A proposed change; nothing is applied until the user confirms. */
   preview?: ActionPreview;
+  /** A proposed change to the workbook's tabs; it waits for confirmation like `preview` and uses the same `previewState`. */
+  tabChange?: TabChange;
   previewState?: PreviewState;
   /** Set on the "Done" message that follows a confirmed action. */
   undo?: { changeId: string; state: UndoState };
@@ -56,6 +59,12 @@ export function parseStoredMessage(value: unknown): CopilotMessage | null {
   if (parts) message.parts = parts;
   if (isActionPreview(value.preview)) {
     message.preview = value.preview;
+    const stored = PREVIEW_STATES.find((s) => s === value.previewState);
+    message.previewState = stored === undefined || stored === "pending" || stored === "applying" ? "stale" : stored;
+  }
+  const tabChange = parseTabChange(value.tabChange);
+  if (tabChange) {
+    message.tabChange = tabChange;
     const stored = PREVIEW_STATES.find((s) => s === value.previewState);
     message.previewState = stored === undefined || stored === "pending" || stored === "applying" ? "stale" : stored;
   }

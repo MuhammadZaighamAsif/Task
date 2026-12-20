@@ -1,5 +1,6 @@
 import type { CopilotPart } from "@/lib/ai/data-copilot";
 import type { ActionPreview, QueryResult } from "@/lib/data/types";
+import { parseTabChange, type TabChange } from "@/lib/data/workbook";
 
 /** Defensive guards for what the server returns: the UI never trusts a shape it hasn't checked. */
 
@@ -75,6 +76,8 @@ export type CopilotReply = {
   /** Several answers, in the order asked (multi-part messages). */
   parts?: CopilotPart[];
   preview?: ActionPreview;
+  /** A proposed change to the workbook's tabs. */
+  tabChange?: TabChange;
   usage?: Usage;
 };
 
@@ -86,6 +89,7 @@ export function parseReply(body: unknown): CopilotReply | null {
     result: isQueryResult(body.result) ? body.result : undefined,
     parts: parseParts(body.parts) ?? undefined,
     preview: isActionPreview(body.preview) ? body.preview : undefined,
+    tabChange: parseTabChange(body.tabChange) ?? undefined,
     usage: isUsage(body.usage) ? body.usage : undefined,
   };
 }

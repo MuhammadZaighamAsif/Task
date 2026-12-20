@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AlreadyUndoneError, NotUndoableError, NothingToChangeError, PlanError, RowLimitError, StalePreviewError } from "./errors";
 import { ROW_ID_COLUMN } from "./engine";
-import { applyAction, applyActionDetailed, buildPreview, createDatasetFromRows, getDataset, getDatasetBySlug, listWorkbookTabs, loadAllRows, loadFirstRows, undoChange, updateDataset, type Db } from "./store";
+import { addTab, applyAction, applyActionDetailed, buildPreview, createDatasetFromRows, deleteDataset, getDataset, getDatasetBySlug, listWorkbookTabs, loadAllRows, loadFirstRows, renameTab, undoChange, updateDataset, type Db } from "./store";
 import type { Column, RowData } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -610,5 +610,84 @@ describe("store: workbook tabs", () => {
     const first = await importTab(f.db, "Book - Sheet 1", { id: wb, tabName: "  ", position: 0 });
     await importTab(f.db, "Book - Sheet 2", { id: wb, tabName: "Two", position: 1 });
     expect((await listWorkbookTabs(f.db, first)).map((t) => t.label)).toEqual(["Book - Sheet 1", "Two"]);
+  });
+
+  describe("adding, renaming and removing tabs", () => {
+    const labels = async (db: Db, id: string) => (await listWorkbookTabs(db, id)).map((t) => t.label);
+
+    it("turns a spreadsheet on its own into the first tab of a workbook when a tab is added", async () => {
+      const f = fakeDb("pro");
+      const plain = await importTab(f.db, "Plain");
+      const added = await addTab(f.db, { ownerId: "owner", datasetId: plain, name: "  Orders  ", columns });
+      expect(added.tabName).toBe("Orders");
+      expect(await labels(f.db, plain)).toEqual(["Plain", "Orders"]);
+      const created = await getDataset(f.db, added.id);
+      // An imported spreadsheet is named after its file, so the tab is too.
+      expect(created?.name).toBe("book - Orders");
+      expect(created?.rowCount).toBe(0);
+      expect(created?.columns).toEqual(columns);
+    });
+
+    it("puts each new tab after the last one, from any tab of the workbook", async () => {
+      const f = fakeDb("pro");
+      const wb = randomUUID();
+      const a = await importTab(f.db, "Book - A", { id: wb, tabName: "A", position: 0 });
+      const b = await importTab(f.db, "Book - B", { id: wb, tabName: "B", position: 1 });
+      await addTab(f.db, { ownerId: "owner", datasetId: a, name: "C", columns });
+      await addTab(f.db, { ownerId: "owner", datasetId: b, name: "D", columns });
+      expect(await labels(f.db, a)).toEqual(["A", "B", "C", "D"]);
+    });
+
+    it("refuses a tab name that is empty or already used (capitals do not matter), and a full workbook", async () => {
+      const f = fakeDb("pro");
+      const plain = await importTab(f.db, "Plain");
+      await addTab(f.db, { ownerId: "owner", datasetId: plain, name: "Orders", columns });
+      await expect(addTab(f.db, { ownerId: "owner", datasetId: plain, name: "orders", columns })).rejects.toBeInstanceOf(PlanError);
+      await expect(addTab(f.db, { ownerId: "owner", datasetId: plain, name: "plain", columns })).rejects.toBeInstanceOf(PlanError);
+      await expect(addTab(f.db, { ownerId: "owner", datasetId: plain, name: "   ", columns })).rejects.toBeInstanceOf(PlanError);
+      expect(await labels(f.db, plain)).toEqual(["Plain", "Orders"]);
+    });
+
+    it("renames a tab's label and leaves the spreadsheet's own name and address alone", async () => {
+      const f = fakeDb("pro");
+      const wb = randomUUID();
+      const a = await importTab(f.db, "Book - A", { id: wb, tabName: "A", position: 0 });
+      await importTab(f.db, "Book - B", { id: wb, tabName: "B", position: 1 });
+      const before = await getDataset(f.db, a);
+      await renameTab(f.db, { ownerId: "owner", datasetId: a, name: " Customers " });
+      expect(await labels(f.db, a)).toEqual(["Customers", "B"]);
+      const after = await getDataset(f.db, a);
+      expect([after?.name, after?.slug]).toEqual([before?.name, before?.slug]);
+      await expect(renameTab(f.db, { ownerId: "owner", datasetId: a, name: "b" })).rejects.toBeInstanceOf(PlanError);
+      // Keeping its own name is not a clash.
+      await expect(renameTab(f.db, { ownerId: "owner", datasetId: a, name: "customers" })).resolves.toBeTruthy();
+    });
+
+    it("renames an ordinary spreadsheet itself, since it has no tab", async () => {
+      const f = fakeDb("pro");
+      const plain = await importTab(f.db, "Plain");
+      const updated = await renameTab(f.db, { ownerId: "owner", datasetId: plain, name: "Renamed" });
+      expect(updated.name).toBe("Renamed");
+    });
+
+    it("takes a tab out with its rows, and a lone tab left behind becomes an ordinary spreadsheet", async () => {
+      const f = fakeDb("pro");
+      const wb = randomUUID();
+      const a = await importTab(f.db, "Book - A", { id: wb, tabName: "A", position: 0 });
+      const b = await importTab(f.db, "Book - B", { id: wb, tabName: "B", position: 1 });
+      const c = await importTab(f.db, "Book - C", { id: wb, tabName: "C", position: 2 });
+      await deleteDataset(f.db, b);
+      expect(await labels(f.db, a)).toEqual(["A", "C"]);
+      await deleteDataset(f.db, c);
+      expect(await labels(f.db, a)).toEqual([]);
+      expect(await getDataset(f.db, a)).not.toBeNull();
+      expect(await getDataset(f.db, b)).toBeNull();
+    });
+
+    it("still deletes a spreadsheet when the workbook columns cannot be read", async () => {
+      const f = fakeDb("pro", (table, op, call) => table === "datasets" && op === "select" && call === 2);
+      const plain = await importTab(f.db, "Plain");
+      await expect(deleteDataset(f.db, plain)).resolves.toBeUndefined();
+    });
   });
 });

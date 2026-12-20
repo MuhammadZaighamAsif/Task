@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { DataHome } from "@/components/data/data-home";
-import { listDatasets } from "@/components/data/server";
+import { attachWorkbooks, listDatasets } from "@/components/data/server";
 import { getUsageToday, getViewer } from "@/lib/entitlements";
 import { getPlanLimits } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
@@ -17,7 +17,7 @@ export default async function DataPage({ searchParams }: PageProps<"/dashboard/d
 
   return (
     <DataHome
-      initialDatasets={datasets}
+      initialDatasets={await attachWorkbooks(supabase, datasets)}
       loadFailed={failed}
       plan={viewer.plan}
       openFirst={query.new === "blank" || query.new === "link" ? query.new : undefined}

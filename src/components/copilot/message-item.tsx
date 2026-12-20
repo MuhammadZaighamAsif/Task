@@ -6,6 +6,7 @@ import { MessageText } from "@/components/assistant/message-text";
 import { Button } from "@/components/ui/button";
 import type { Column } from "@/lib/data/types";
 import { PreviewCard } from "./preview-card";
+import { TabChangeCard } from "./tab-change-card";
 import { ResultView } from "./result-view";
 import type { CopilotMessage } from "./storage";
 
@@ -101,6 +102,16 @@ export function CopilotMessageItem({
             preview={message.preview}
             state={message.previewState ?? "stale"}
             columns={columns}
+            error={previewError}
+            onConfirm={() => onConfirm(message.id)}
+            onCancel={() => onCancel(message.id)}
+          />
+        ) : null}
+
+        {message.tabChange ? (
+          <TabChangeCard
+            change={message.tabChange}
+            state={message.previewState ?? "stale"}
             error={previewError}
             onConfirm={() => onConfirm(message.id)}
             onCancel={() => onCancel(message.id)}

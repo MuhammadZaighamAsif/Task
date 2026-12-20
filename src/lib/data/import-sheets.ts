@@ -8,25 +8,9 @@ import { ImportError, RowLimitError } from "./errors";
 import { errorResponse, json, limitReached, type Authorized } from "./http";
 import { fileExtension, MAX_FILE_BYTES, type SheetResult } from "./parse";
 import { countDatasets, createDatasetFromRows, type Db } from "./store";
+import { datasetNameFromFile, sheetDatasetName } from "./workbook";
 
-const NAME_MAX = 120;
-
-/** "Q3_sales.xlsx" -> "Q3 sales". */
-export function datasetNameFromFile(filename: string): string {
-  const base = filename.replace(/\.[a-z0-9]+$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
-  return (base || "Untitled dataset").slice(0, NAME_MAX);
-}
-
-/** One dataset per sheet is named "<file name> - <sheet name>"; a lone sheet keeps the file name. */
-export function sheetDatasetName(filename: string, sheetName: string, multiple: boolean): string {
-  const fileName = datasetNameFromFile(filename);
-  const sheet = sheetName.replace(/\s+/g, " ").trim();
-  if (!multiple || !sheet) return fileName;
-  // Keep both halves readable when the combined name would be cut at the limit.
-  const room = NAME_MAX - 3;
-  const sheetPart = sheet.slice(0, Math.max(20, room - fileName.length));
-  return `${fileName.slice(0, room - sheetPart.length)} - ${sheetPart}`;
-}
+export { datasetNameFromFile, sheetDatasetName };
 
 export type ImportedDataset = { id: string; name: string; sheet: string; rows: number };
 export type SkippedSheet = { sheet: string; message: string };

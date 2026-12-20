@@ -52,6 +52,9 @@ export type DatasetSummary = {
   slug: string;
   name: string;
   sourceFilename: string | null;
+  /** Set when this spreadsheet is a tab of a workbook (see `workbook_id`); only filled in on the My data page.
+   * Tabs of one workbook share the id. */
+  workbook?: { id: string; tabName: string; position: number };
   columns: Column[];
   rowCount: number;
   createdAt: string;

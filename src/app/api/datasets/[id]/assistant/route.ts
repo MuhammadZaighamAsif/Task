@@ -36,6 +36,7 @@ import type { ActionPlan, ActionPreview, CopyRowsPlan, DataRow, DatasetSummary, 
 import { consumeUsage, getViewer, refundUsage } from "@/lib/entitlements";
 import { isConfigured } from "@/lib/env";
 import { LIMIT_REACHED, type LimitReachedBody } from "@/lib/plans";
+import { describeTabChange, validateTabChange, type TabInfo } from "@/lib/data/workbook";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
@@ -121,10 +122,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   // Every extra sheet must be one of the user's own (the client is RLS-scoped) and not the open one.
   // The other tabs of the sheet's own workbook are included without the user picking them; picked sheets come first.
-  const siblingIds = await listWorkbookTabs(supabase, id).then(
-    (tabs) => tabs.map((tab) => tab.id).filter((tabId) => tabId !== id),
-    () => [] as string[],
+  const workbookTabs = await listWorkbookTabs(supabase, id).then(
+    (tabs) => tabs,
+    () => [],
   );
+  const siblingIds = workbookTabs.map((tab) => tab.id).filter((tabId) => tabId !== id);
+  // The tabs the assistant may add to, rename or remove: this workbook's, or just this sheet when it is on its own.
+  const tabs: (TabInfo & { current?: boolean; slug: string })[] =
+    workbookTabs.length >= 2
+      ? workbookTabs.map((tab) => ({ id: tab.id, label: tab.label, rowCount: tab.rowCount, slug: tab.slug, ...(tab.id === id ? { current: true } : {}) }))
+      : [{ id, label: dataset.name, rowCount: dataset.rowCount, slug: dataset.slug, current: true }];
   const picked = [...new Set(parsed.data.extraDatasetIds ?? [])].filter((extra) => extra !== id);
   const extraIds = [...new Set([...picked, ...siblingIds])].slice(0, COPILOT_LIMITS.maxOtherSheets);
   const others: DatasetSummary[] = [];
@@ -179,6 +186,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       sampleRows: sample.map((row) => row.data),
       today: new Date().toISOString().slice(0, 10),
       otherSheets,
+      tabs,
     });
 
     const compareSheets: CompareSheet[] = others.map((o) => ({ id: o.id, name: o.name, columns: o.columns }));
@@ -199,6 +207,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         if (timeoutMs < MIN_MODEL_CALL_MS) return { ok: false as const, kind: "timeout" as const, message: "The AI took too long to answer." };
         return generate({ system, turns: attemptTurns, json: true, temperature: 0.2, maxOutputTokens: 1800, timeoutMs });
       },
+      validateTab: (change) => validateTabChange(change, tabs),
       validateQuery: (plan) => validateQuery(plan, dataset.columns),
       validatePlan: (plan) => validatePlan(plan, dataset.columns),
       ...(compareSheets.length > 0
@@ -229,6 +238,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     if (intent.type === "answer") {
       const body: CopilotResponse = { reply: intent.text, usage: counted };
+      return json(body, 200);
+    }
+
+    if (intent.type === "tab") {
+      // Nothing changes here: the person confirms, and the browser then uses the same tab endpoints as the buttons.
+      let change = intent.change;
+      if (change.op === "remove" && change.tabId === id) {
+        const index = tabs.findIndex((t) => t.id === id);
+        const next = tabs[index - 1] ?? tabs[index + 1];
+        if (next) change = { ...change, nextSlug: next.slug };
+      }
+      const body: CopilotResponse = { reply: describeTabChange(change), tabChange: change, usage: counted };
       return json(body, 200);
     }
 

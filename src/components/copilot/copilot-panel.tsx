@@ -20,7 +20,9 @@ import {
 import { LIMIT_REACHED, type LimitReachedBody, type Plan } from "@/lib/plans";
 import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
-import { ApiError, getDatasetSummary } from "@/components/data/api";
+import { ApiError, addTab, deleteDataset, errorMessage, getDatasetSummary, updateDataset } from "@/components/data/api";
+import { carryFullscreen, inFullscreen } from "@/components/data/fullscreen-carry";
+import { datasetPath } from "@/lib/data/slug";
 import { parseReply, type Usage } from "./api";
 import { applyVerb } from "./diff";
 import { EmptyState } from "./empty-state";
@@ -267,6 +269,7 @@ export function CopilotPanel({
             ...(reply.result ? { result: reply.result } : {}),
             ...(reply.parts ? { parts: reply.parts } : {}),
             ...(reply.preview ? { preview: reply.preview, previewState: "pending" as const } : {}),
+            ...(reply.tabChange ? { tabChange: reply.tabChange, previewState: "pending" as const } : {}),
             tookMs: Math.round(performance.now() - startedAt),
           };
           setMessages((current) => [...current, message].slice(-MAX_STORED_MESSAGES));
@@ -350,8 +353,63 @@ export function CopilotPanel({
     setMessages((current) => current.map((m) => (m.id === id ? patch(m) : m)));
   }, []);
 
+  /** Applies a tab change the assistant proposed, with the same calls the tab buttons make. */
+  async function confirmTab(id: string, change: NonNullable<CopilotMessage["tabChange"]>) {
+    if (!datasetId) return;
+    setPreviewError(null);
+    patchMessage(id, (m) => ({ ...m, previewState: "applying" }));
+    const finish = (content: string) => {
+      setMessages((current) =>
+        [...current.map((m) => (m.id === id ? { ...m, previewState: "applied" as const } : m.previewState === "pending" ? { ...m, previewState: "stale" as const } : m)), { id: newId(), role: "assistant" as const, content }].slice(
+          -MAX_STORED_MESSAGES,
+        ),
+      );
+      stickRef.current = true;
+    };
+    try {
+      if (change.op === "add") {
+        const tab = await addTab(datasetId, { name: change.name, ...(change.columns ? { columns: change.columns } : {}) });
+        finish(`Done: the tab "${tab.tabName}" was added.`);
+        toast.success(`Added the tab "${tab.tabName}"`);
+        if (inFullscreen()) carryFullscreen();
+        router.push(datasetPath(tab.slug));
+        return;
+      }
+      if (change.op === "rename") {
+        await updateDataset(change.tabId, { tabName: change.name });
+        finish(`Done: the tab is now called "${change.name}".`);
+        if (change.tabId === datasetId) announceChange();
+        router.refresh();
+        return;
+      }
+      await deleteDataset(change.tabId);
+      finish(`Done: the tab "${change.label}" was deleted.`);
+      if (change.tabId === datasetId) {
+        if (inFullscreen()) carryFullscreen();
+        router.push(change.nextSlug ? datasetPath(change.nextSlug) : "/dashboard/data");
+      } else {
+        router.refresh();
+      }
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 402 && failure.limit) {
+        patchMessage(id, (m) => ({ ...m, previewState: "pending" }));
+        setPreviewError({ id, text: "This would go over your plan's spreadsheet limit. Nothing was changed." });
+        openUpgrade(failure.limit, pathname);
+        return;
+      }
+      // A tab that was already deleted or renamed elsewhere: the proposal no longer matches the workbook.
+      const gone = failure instanceof ApiError && (failure.status === 404 || failure.status === 400);
+      patchMessage(id, (m) => ({ ...m, previewState: gone ? "stale" : "pending" }));
+      setPreviewError({ id, text: `${errorMessage(failure)} Nothing was changed.` });
+    }
+  }
+
   async function confirm(id: string) {
     const target = messages.find((m) => m.id === id);
+    if (target?.tabChange && target.previewState === "pending") {
+      await confirmTab(id, target.tabChange);
+      return;
+    }
     if (!datasetId || !target?.preview || target.previewState !== "pending") return;
     const preview = target.preview;
     setPreviewError(null);

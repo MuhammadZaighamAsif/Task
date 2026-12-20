@@ -789,7 +789,7 @@ export function DatasetManager({
         </>
       )}
 
-      <WorkbookTabs tabs={tabs} currentId={id} />
+      <WorkbookTabs tabs={tabs} current={{ id, slug: dataset.slug, name: dataset.name, rowCount: dataset.rowCount }} />
 
       <FilterChips columns={columns} chips={table.chips} match={table.match} onRemove={table.removeChip} onClear={table.clearFilters} />
 

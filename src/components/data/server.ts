@@ -47,6 +47,25 @@ export async function listDatasets(supabase: SupabaseClient, limit?: number): Pr
   return { datasets: data.map(toSummary), total: count ?? data.length, failed: false };
 }
 
+/**
+ * Marks the spreadsheets that are tabs of a workbook, so My data can show them together. Tabs are a convenience:
+ * if the workbook columns cannot be read (the database is not migrated yet) the list is returned as it was.
+ */
+export async function attachWorkbooks(supabase: SupabaseClient, datasets: DatasetSummary[]): Promise<DatasetSummary[]> {
+  if (datasets.length === 0) return datasets;
+  const { data, error } = await supabase
+    .from("datasets")
+    .select("id, workbook_id, tab_name, tab_position")
+    .not("workbook_id", "is", null)
+    .returns<{ id: string; workbook_id: string; tab_name: string | null; tab_position: number | null }[]>();
+  if (error || !data || data.length === 0) return datasets;
+  const byId = new Map(data.map((row) => [row.id, row]));
+  return datasets.map((dataset) => {
+    const row = byId.get(dataset.id);
+    return row ? { ...dataset, workbook: { id: row.workbook_id, tabName: row.tab_name?.trim() || dataset.name, position: row.tab_position ?? 0 } } : dataset;
+  });
+}
+
 export type RecentChange = {
   id: string;
   datasetId: string;

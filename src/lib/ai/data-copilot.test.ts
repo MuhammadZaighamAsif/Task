@@ -1,3 +1,4 @@
+import { describeTabChange, parseTabChange, validateTabChange } from "@/lib/data/workbook";
 import { describe, expect, it, vi } from "vitest";
 import type { AiResult, AiTurn } from "@/lib/ai/gemini";
 import type { ActionPlan, ActionPreview, Column, DataRow, QueryPlan, QueryResult } from "@/lib/data/types";
@@ -644,5 +645,71 @@ describe("describing one row without inventing facts", () => {
     expect(isFaithfulDescription("Sara Khan owes 1,200 and it is overdue by two weeks.", sara, cols)).toBe(false);
     expect(isFaithfulDescription("Sara Khan owes 1,200 and she has not paid yet.", sara, cols)).toBe(false);
     expect(isFaithfulDescription("Sara Khan owes 1,200 and they have not paid yet.", sara, cols)).toBe(true);
+  });
+});
+
+describe("tabs in the assistant", () => {
+  const tabs = [
+    { id: "00000000-0000-4000-8000-000000000001", label: "Customers", rowCount: 12, current: true },
+    { id: "00000000-0000-4000-8000-000000000002", label: "Orders", rowCount: 1, },
+  ];
+  const base = { datasetName: "Book - Customers", columns: [], rowCount: 12, sampleRows: [], today: "2026-12-18" };
+  const okPlan = (plan: unknown) => ({ ok: true as const, plan: plan as ActionPlan });
+  const okQuery = (plan: unknown) => ({ ok: true as const, plan: plan as QueryPlan });
+  const turns: AiTurn[] = [{ role: "user", text: "add a tab called Stock" }];
+  const reply = (change: unknown) => JSON.stringify({ type: "tab", change, text: "Okay." });
+  const resolve = (text: string) =>
+    resolveIntent({ turns, ask: async () => ({ ok: true, text }), validateQuery: okQuery, validatePlan: okPlan, validateTab: (change) => validateTabChange(change, tabs) });
+
+  it("lists the tabs and the tab shape in the prompt, with the open one marked", () => {
+    const prompt = buildDataSystemPrompt({ ...base, tabs });
+    expect(prompt).toContain('{"type":"tab"');
+    expect(prompt).toContain(`id "${tabs[0].id}", name "Customers", 12 rows (the table open now)`);
+    expect(prompt).toContain(`id "${tabs[1].id}", name "Orders", 1 rows`);
+    expect(buildDataSystemPrompt(base)).not.toContain('{"type":"tab"');
+  });
+
+  it("accepts a valid change and checks it against the real tabs", async () => {
+    const out = await resolve(reply({ op: "add", name: " Stock ", columns: [{ label: "Item", type: "text" }, { label: "Qty", type: "number" }, { label: "", type: "text" }] }));
+    expect(out).toMatchObject({ ok: true, intent: { type: "tab", change: { op: "add", name: "Stock", columns: [{ label: "Item", type: "text" }, { label: "Qty", type: "number" }] } } });
+    const renamed = await resolve(reply({ op: "rename", tab: "orders", name: "Sales" }));
+    expect(renamed).toMatchObject({ ok: true, intent: { change: { op: "rename", tabId: tabs[1].id, from: "Orders", name: "Sales" } } });
+    const removed = await resolve(reply({ op: "remove", tab: tabs[1].id }));
+    expect(removed).toMatchObject({ ok: true, intent: { change: { op: "remove", tabId: tabs[1].id, label: "Orders", rowCount: 1 } } });
+  });
+
+  it("refuses a tab that does not exist, a name already used, and removing the only sheet", async () => {
+    const asks = async (change: unknown, list = tabs) =>
+      validateTabChange(change, list);
+    expect(await asks({ op: "remove", tab: "nope" })).toMatchObject({ ok: false });
+    expect(await asks({ op: "add", name: "ORDERS" })).toMatchObject({ ok: false });
+    expect(await asks({ op: "rename", tab: tabs[0].id, name: "orders" })).toMatchObject({ ok: false });
+    expect(await asks({ op: "rename", tab: tabs[0].id, name: "Customers" })).toMatchObject({ ok: false });
+    expect(await asks({ op: "remove", tab: tabs[0].id }, [tabs[0]])).toMatchObject({ ok: false });
+    expect(await asks({ op: "fly" })).toMatchObject({ ok: false });
+    expect(await asks("add")).toMatchObject({ ok: false });
+  });
+
+  it("rejects a tab reply when tabs are not offered, then lets the retry through", async () => {
+    const ask = vi
+      .fn<(t: AiTurn[]) => Promise<AiResult>>()
+      .mockResolvedValueOnce({ ok: true, text: reply({ op: "add", name: "Stock" }) })
+      .mockResolvedValueOnce({ ok: true, text: JSON.stringify({ type: "answer", text: "Tabs cannot be changed here." }) });
+    const out = await resolveIntent({ turns, ask, validateQuery: okQuery, validatePlan: okPlan });
+    expect(out).toMatchObject({ ok: true, intent: { type: "answer" } });
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("words each change with real names and numbers, and reads it back from storage", () => {
+    expect(describeTabChange({ op: "add", name: "Stock" })).toContain('"Stock"');
+    expect(describeTabChange({ op: "rename", tabId: "x", from: "A", name: "B" })).toContain('"A" to "B"');
+    const removal = describeTabChange({ op: "remove", tabId: "x", label: "Orders", rowCount: 1200 });
+    expect(removal).toContain("1,200 rows");
+    expect(removal).toContain("can't be undone");
+    const change = { op: "remove" as const, tabId: "x", label: "Orders", rowCount: 5, nextSlug: "book-customers" };
+    expect(parseTabChange(JSON.parse(JSON.stringify(change)))).toEqual(change);
+    expect(parseTabChange({ op: "remove", tabId: "x" })).toBeNull();
+    expect(parseTabChange({ op: "add", name: "" })).toBeNull();
+    expect(parseTabChange("add")).toBeNull();
   });
 });
