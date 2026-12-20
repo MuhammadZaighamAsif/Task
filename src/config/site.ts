@@ -7,6 +7,16 @@ export const siteConfig = {
   tagline: "Ask your spreadsheet. Get exact answers and changes you can undo.",
   description:
     "Upload the Excel or CSV file your business runs on. Ask questions in plain English, get numbers calculated from your data, and approve every change before it happens.",
+  /**
+   * Landing hero copy: the promise in two lines (the second shown muted), then one sentence of how.
+   * Kept apart from `tagline`, which page titles and share images use.
+   */
+  hero: {
+    eyebrow: "AI for the spreadsheets your business runs on",
+    lines: ["Ask your spreadsheet anything.", "Get the exact answer."],
+    subhead:
+      "Upload an Excel or CSV file and ask in plain English. Every number is calculated from your rows and shows its working, and changes wait for your OK.",
+  },
   /** Who we are building for first (used in marketing copy). */
   audience: "small businesses that run on spreadsheets",
   /** Shown in the footer and legal pages. */
