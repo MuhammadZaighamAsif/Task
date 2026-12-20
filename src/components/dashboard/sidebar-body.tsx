@@ -8,6 +8,7 @@ import { NewSpreadsheetMenu } from "./new-spreadsheet-menu";
 import { SidebarLink } from "./sidebar-link";
 import type { RecentDataset } from "./sidebar-model";
 import { SidebarNav } from "./sidebar-nav";
+import { SidebarAccount } from "./sidebar-account";
 import { SidebarPlan } from "./sidebar-plan";
 import { SidebarRecent } from "./sidebar-recent";
 import { HIDE_WHEN_COLLAPSED } from "./sidebar-styles";
@@ -21,6 +22,7 @@ export function SidebarBody({
   plan,
   usage,
   recent,
+  account,
   variant = "drawer",
 }: {
   items: readonly AppNavItem[];
@@ -28,6 +30,8 @@ export function SidebarBody({
   /** Today's AI messages, already loaded by the layout. */
   usage: { used: number; max: number };
   recent: readonly RecentDataset[];
+  /** The signed-in person, shown at the foot with their account menu. */
+  account: { email: string; displayName: string | null };
   variant?: "desktop" | "drawer";
 }) {
   const collapsible = variant === "desktop";
@@ -67,6 +71,9 @@ export function SidebarBody({
         <SidebarPlan key={`${usage.used}/${usage.max}`} plan={plan} usage={usage} collapsible={collapsible} />
         <div className="flex flex-col gap-0.5">
           <SidebarLink href={siteConfig.help.href} label="Help & support" icon="LifeBuoy" collapsible={collapsible} />
+        </div>
+        <div className="border-t border-sidebar-border pt-2">
+          <SidebarAccount email={account.email} displayName={account.displayName} plan={plan} collapsible={collapsible} />
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CornerDownLeft, Search } from "lucide-react";
 import { useTheme } from "next-themes";
+import { SignOutForm } from "@/components/auth/sign-out-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
@@ -139,7 +140,7 @@ export function CommandPalette({ plan, datasets = NO_DATASETS }: { plan: Plan; d
       </Button>
 
       {/* Sign out is a plain POST form, submitted from the palette. */}
-      <form ref={formRef} action="/auth/signout" method="post" hidden />
+      <SignOutForm formRef={formRef} hidden />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent

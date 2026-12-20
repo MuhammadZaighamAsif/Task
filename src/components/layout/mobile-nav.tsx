@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ChevronRight, Menu, X } from "lucide-react";
+import { SignOutForm } from "@/components/auth/sign-out-form";
 import { Logo } from "@/components/layout/logo";
 import { isActiveHref } from "@/components/layout/nav-active";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -69,9 +70,18 @@ export function MobileNav({ signedIn }: { signedIn: boolean }) {
         </nav>
         <div className="flex flex-col gap-3 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
           {signedIn ? (
-            <Link href="/dashboard" onClick={close} className={cn(buttonVariants({ size: "lg" }), "h-12 w-full text-base")}>
-              Dashboard
-            </Link>
+            <>
+              <Link href="/dashboard" onClick={close} className={cn(buttonVariants({ size: "lg" }), "h-12 w-full text-base")}>
+                Dashboard
+              </Link>
+              <SignOutForm>
+                {(pending) => (
+                  <Button type="submit" variant="outline" size="lg" disabled={pending} className="h-12 w-full text-base">
+                    {pending ? "Signing out…" : "Sign out"}
+                  </Button>
+                )}
+              </SignOutForm>
+            </>
           ) : (
             <>
               <Link href="/signup" onClick={close} className={cn(buttonVariants({ size: "lg" }), "h-12 w-full text-base")}>

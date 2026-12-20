@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
+import { SessionGuard } from "@/components/auth/session-guard";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { UserMenu } from "@/components/layout/user-menu";
 import { Copilot } from "@/components/copilot/copilot";
 import { BottomTabBar } from "@/components/dashboard/bottom-tab-bar";
 import { CommandPalette } from "@/components/dashboard/command-palette";
-import { HelpButton } from "@/components/dashboard/help-button";
 import { NewSpreadsheetMenu } from "@/components/dashboard/new-spreadsheet-menu";
 import { MobileNav } from "@/components/dashboard/mobile-nav";
 import { SidebarCollapseToggle } from "@/components/dashboard/sidebar-collapse-toggle";
@@ -37,6 +37,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const items = siteConfig.appNav;
   const usage = usageToday.npc_message;
   const recent = recentList.datasets.map(({ id, slug, name }) => ({ id, slug, name }));
+  const account = { email: viewer.user.email ?? "", displayName: profile.displayName };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -49,17 +50,19 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         Skip to content
       </a>
 
+      <SessionGuard />
+
       <aside
         aria-label="Sidebar"
         className="fixed inset-y-0 left-0 z-30 hidden w-60 overflow-x-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground motion-safe:transition-[width] motion-safe:duration-200 lg:block lg:in-data-[sidebar=collapsed]:w-16"
       >
-        <SidebarBody items={items} plan={profile.plan} usage={usage} recent={recent} variant="desktop" />
+        <SidebarBody items={items} plan={profile.plan} usage={usage} recent={recent} account={account} variant="desktop" />
       </aside>
 
       <div className="flex min-h-screen flex-col motion-safe:transition-[padding] motion-safe:duration-200 lg:pl-60 lg:in-data-[sidebar=collapsed]:pl-16">
         <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-background/85 px-2 backdrop-blur supports-backdrop-filter:bg-background/70 sm:px-4 lg:px-6">
           <MobileNav>
-            <SidebarBody items={items} plan={profile.plan} usage={usage} recent={recent} />
+            <SidebarBody items={items} plan={profile.plan} usage={usage} recent={recent} account={account} />
           </MobileNav>
           <SidebarCollapseToggle />
           <div className="min-w-0 flex-1 px-1 sm:px-0">
@@ -70,11 +73,12 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             <CommandPalette plan={profile.plan} datasets={recent} />
             {/* From `lg` up the sidebar has this button, so the top bar stays quiet. */}
             <NewSpreadsheetMenu compactLabel className="h-11 px-3.5 lg:hidden" />
+            {/* Help lives in the sidebar, the palette and the account menu; the theme has its own quick switch. */}
             <div className="hidden items-center gap-1.5 sm:flex">
-              <HelpButton />
               <ThemeToggle />
             </div>
-            <UserMenu email={viewer.user.email ?? ""} displayName={profile.displayName} plan={profile.plan} />
+            {/* From `lg` up the account menu is at the foot of the sidebar. */}
+            <UserMenu className="lg:hidden" email={account.email} displayName={account.displayName} plan={profile.plan} />
           </div>
         </header>
 

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { prepareSignOut } from "@/components/auth/sign-out";
+import { SignOutForm } from "@/components/auth/sign-out-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/client";
@@ -19,6 +21,8 @@ export function SessionsCard() {
         toast.error("We couldn't sign you out of all devices. Please try again.");
         return;
       }
+      // Same housekeeping as a normal sign out: wipe this browser's private data and tell other tabs.
+      prepareSignOut();
       toast.success("Signed out of all devices");
       router.push("/login");
       router.refresh();
@@ -33,14 +37,16 @@ export function SessionsCard() {
     <Card>
       <CardHeader>
         <CardTitle>Sessions</CardTitle>
-        <CardDescription>Sign out of this device, or end every session on every device.</CardDescription>
+        <CardDescription>Sign out of this browser only, or end every session on every device.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-2 sm:flex-row">
-        <form action="/auth/signout" method="post">
-          <Button type="submit" variant="outline" className="w-full sm:w-auto">
-            Sign out
-          </Button>
-        </form>
+        <SignOutForm>
+          {(signingOut) => (
+            <Button type="submit" variant="outline" className="w-full sm:w-auto" disabled={signingOut}>
+              {signingOut ? "Signing out…" : "Sign out"}
+            </Button>
+          )}
+        </SignOutForm>
         <Button type="button" variant="outline" onClick={signOutEverywhere} disabled={pending}>
           {pending ? "Signing out…" : "Sign out of all devices"}
         </Button>
