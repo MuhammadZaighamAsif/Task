@@ -1,5 +1,6 @@
 /**
- * The weekly data health report email: a plain, accessible HTML and text digest.
+ * The weekly data health report email: an accessible HTML and text digest. The HTML is table-based
+ * with inline styles (the only layout every mail client renders) and carries no images.
  * Pure (no I/O) so it can be tested. Only the owner's own spreadsheet names and
  * the health check's plain-language messages go in; no row contents.
  */
@@ -63,56 +64,114 @@ export function digestSubject(datasets: readonly DigestDataset[]): string {
     : `Your weekly data health report: ${plural(issues, "issue")} across ${plural(datasets.length, "spreadsheet")}`;
 }
 
+const BRAND = "#4f46e5";
+
+/** Colours pair a tinted background with a dark text colour (4.5:1 or better), and the label always names the state. */
+const SCORE_TONE: Record<"good" | "warn" | "bad", { fg: string; bg: string; bar: string }> = {
+  good: { fg: "#166534", bg: "#dcfce7", bar: "#16a34a" },
+  warn: { fg: "#92400e", bg: "#fef3c7", bar: "#d97706" },
+  bad: { fg: "#991b1b", bg: "#fee2e2", bar: "#dc2626" },
+};
+
+function scoreTone(score: number) {
+  return SCORE_TONE[score >= 80 ? "good" : score >= 50 ? "warn" : "bad"];
+}
+
+const SEVERITY_TONE: Record<DigestIssue["severity"], { fg: string; bg: string }> = {
+  high: { fg: "#991b1b", bg: "#fee2e2" },
+  medium: { fg: "#92400e", bg: "#fef3c7" },
+  low: { fg: "#3f3f46", bg: "#f4f4f5" },
+};
+
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+/** One line under the greeting that says what the week looks like, so the reader knows whether to act. */
+export function digestHeadline(datasets: readonly DigestDataset[]): string {
+  const issues = datasets.reduce((sum, d) => sum + d.issueCount, 0);
+  if (datasets.length === 0) return "Here is how your spreadsheets look this week.";
+  if (issues === 0) return datasets.length === 1 ? "Good news: your spreadsheet looks clean this week." : "Good news: all your spreadsheets look clean this week.";
+  const worst = datasets.reduce((a, b) => (b.score < a.score ? b : a));
+  return datasets.length === 1
+    ? `We found ${plural(issues, "thing")} worth a look in ${worst.name}.`
+    : `We found ${plural(issues, "thing")} worth a look across ${plural(datasets.length, "spreadsheet")}. ${worst.name} needs the most attention.`;
+}
+
+function preheader(datasets: readonly DigestDataset[]): string {
+  const issues = datasets.reduce((sum, d) => sum + d.issueCount, 0);
+  return issues === 0 ? "No issues found. Nothing was changed in your data." : `${plural(issues, "issue")} found. Nothing was changed in your data.`;
+}
+
 export function buildWeeklyDigest(input: DigestInput): Digest {
   const { appUrl, displayName, datasets } = input;
   const greeting = displayName?.trim() ? `Hi ${displayName.trim()},` : "Hi,";
-  const intro = "Here is how your spreadsheets look this week. Nothing was changed: this is a read-only check.";
+  const headline = digestHeadline(datasets);
+  const intro = "This is a read-only check, so nothing in your data was changed.";
   const settings = settingsUrl(appUrl);
   const stopLine = "You get this because you turned on the weekly report. Turn it off any time in Settings:";
+  const subject = digestSubject(datasets);
+  const totalIssues = datasets.reduce((sum, d) => sum + d.issueCount, 0);
 
   const textBlocks = datasets.map((d) => {
     const lines = [
       `${d.name}: ${d.score}/100 (${scoreLabel(d.score)})`,
       `${plural(d.rowCount, "row")}, ${d.issueCount === 0 ? "no issues found" : plural(d.issueCount, "issue") + " found"}${d.capped ? " (checked the first 20,000 rows)" : ""}`,
       ...d.topIssues.map((i) => `  - [${SEVERITY_LABEL[i.severity]}] ${i.message} (${plural(i.rows, "row")})`),
-      `Open it: ${spreadsheetUrl(appUrl, d.slug)}`,
+      `Review it: ${spreadsheetUrl(appUrl, d.slug)}`,
     ];
     return lines.join("\n");
   });
-  const text = [greeting, "", intro, "", ...textBlocks.flatMap((b) => [b, ""]), stopLine, settings, ""].join("\n");
+  const text = [greeting, "", headline, intro, "", ...textBlocks.flatMap((b) => [b, ""]), stopLine, settings, ""].join("\n");
+
+  const summaryCell = (value: string, label: string) =>
+    `<td align="center" style="padding:12px 8px;font-family:${FONT}"><div style="font-size:22px;font-weight:700;color:#18181b;line-height:1.2">${escapeHtml(value)}</div><div style="font-size:12px;color:#52525b;line-height:1.4">${escapeHtml(label)}</div></td>`;
+  const averageScore = datasets.length > 0 ? Math.round(datasets.reduce((sum, d) => sum + d.score, 0) / datasets.length) : 0;
+  const summary = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;background:#f4f4f5;border-radius:10px"><tr>${summaryCell(String(datasets.length), datasets.length === 1 ? "spreadsheet" : "spreadsheets")}${summaryCell(totalIssues.toLocaleString("en-US"), totalIssues === 1 ? "issue found" : "issues found")}${summaryCell(`${averageScore}/100`, "average score")}</tr></table>`;
 
   const htmlBlocks = datasets.map((d) => {
+    const tone = scoreTone(d.score);
+    const width = Math.max(2, Math.min(100, Math.round(d.score)));
     const issues =
       d.topIssues.length > 0
-        ? `<ul style="margin:8px 0 0;padding-left:20px">${d.topIssues
-            .map(
-              (i) =>
-                `<li style="margin:4px 0"><strong>${SEVERITY_LABEL[i.severity]}:</strong> ${escapeHtml(i.message)} (${plural(i.rows, "row")})</li>`,
-            )
-            .join("")}</ul>`
-        : `<p style="margin:8px 0 0">No issues found.</p>`;
-    return `<section style="margin:0 0 24px;padding:16px;border:1px solid #d4d4d8;border-radius:8px">
-<h2 style="margin:0 0 4px;font-size:18px">${escapeHtml(d.name)}</h2>
-<p style="margin:0;font-size:16px"><strong>Score ${d.score} out of 100</strong> &ndash; ${scoreLabel(d.score)}</p>
-<p style="margin:4px 0 0;color:#3f3f46">${plural(d.rowCount, "row")}${d.issueCount > 0 ? `, ${plural(d.issueCount, "issue")} found` : ""}${d.capped ? " (checked the first 20,000 rows)" : ""}</p>
-${issues}
-<p style="margin:12px 0 0"><a href="${escapeHtml(spreadsheetUrl(appUrl, d.slug))}" style="color:#1d4ed8">Open ${escapeHtml(d.name)}</a></p>
-</section>`;
+        ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0 0">${d.topIssues
+            .map((i) => {
+              const sev = SEVERITY_TONE[i.severity];
+              return `<tr><td valign="top" width="72" style="padding:5px 10px 5px 0"><span style="display:inline-block;padding:2px 8px;border-radius:999px;background:${sev.bg};color:${sev.fg};font-size:12px;font-weight:700;font-family:${FONT}">${SEVERITY_LABEL[i.severity]}</span></td><td style="padding:5px 0;font-size:14px;color:#27272a;font-family:${FONT}">${escapeHtml(i.message)} <span style="color:#52525b">(${plural(i.rows, "row")})</span></td></tr>`;
+            })
+            .join("")}</table>`
+        : `<p style="margin:14px 0 0;font-size:14px;color:#166534;font-family:${FONT}">No issues found. Nice and tidy.</p>`;
+    const more = d.issueCount > d.topIssues.length ? `<p style="margin:6px 0 0;font-size:13px;color:#52525b;font-family:${FONT}">and ${plural(d.issueCount - d.topIssues.length, "more issue")} in the full report.</p>` : "";
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border:1px solid #e4e4e7;border-radius:10px"><tr><td style="padding:18px 20px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td valign="top"><h2 style="margin:0;font-size:17px;line-height:1.3;color:#18181b;font-family:${FONT}">${escapeHtml(d.name)}</h2><p style="margin:2px 0 0;font-size:13px;color:#52525b;font-family:${FONT}">${plural(d.rowCount, "row")}${d.issueCount > 0 ? `, ${plural(d.issueCount, "issue")} found` : ""}${d.capped ? " (checked the first 20,000 rows)" : ""}</p></td>
+<td valign="top" align="right" style="white-space:nowrap"><span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${tone.bg};color:${tone.fg};font-size:13px;font-weight:700;font-family:${FONT}">${d.score}/100 &middot; ${scoreLabel(d.score)}</span></td>
+</tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 0"><tr><td style="background:#e4e4e7;border-radius:999px;height:6px;font-size:0;line-height:0"><table role="presentation" width="${width}%" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:${tone.bar};border-radius:999px;height:6px;font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr></table>
+${issues}${more}
+<p style="margin:16px 0 0"><a href="${escapeHtml(spreadsheetUrl(appUrl, d.slug))}" style="display:inline-block;padding:9px 16px;border-radius:8px;background:${BRAND};color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;font-family:${FONT}">Review ${escapeHtml(d.name)}</a></p>
+</td></tr></table>`;
   });
 
   const html = `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(digestSubject(datasets))}</title></head>
-<body style="margin:0;padding:24px;background:#ffffff;color:#18181b;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
-<main style="max-width:560px;margin:0 auto">
-<h1 style="margin:0 0 16px;font-size:22px">Your weekly data health report</h1>
-<p style="margin:0 0 8px">${escapeHtml(greeting)}</p>
-<p style="margin:0 0 24px">${escapeHtml(intro)}</p>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(subject)}</title></head>
+<body style="margin:0;padding:0;background:#f4f4f5;color:#18181b;font-family:${FONT};font-size:16px;line-height:1.5">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escapeHtml(preheader(datasets))}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px">
+<main style="display:block;max-width:560px;margin:0 auto;text-align:left">
+<p style="margin:0 0 16px;font-size:18px;font-weight:700;color:${BRAND};font-family:${FONT}">SheetPilot</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border-radius:14px"><tr><td style="padding:28px 24px">
+<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#18181b;font-family:${FONT}">Your weekly data health report</h1>
+<p style="margin:0 0 4px;font-family:${FONT}">${escapeHtml(greeting)}</p>
+<p style="margin:0 0 4px;font-family:${FONT}">${escapeHtml(headline)}</p>
+<p style="margin:0 0 20px;font-size:14px;color:#52525b;font-family:${FONT}">${escapeHtml(intro)}</p>
+${summary}
 ${htmlBlocks.join("\n")}
-<p style="margin:24px 0 0;font-size:14px;color:#3f3f46">You get this because you turned on the weekly report. <a href="${escapeHtml(settings)}" style="color:#1d4ed8">Turn off these emails</a> in Settings any time.</p>
+</td></tr></table>
+<p style="margin:16px 8px 0;font-size:13px;line-height:1.5;color:#52525b;font-family:${FONT}">You get this because you turned on the weekly report. <a href="${escapeHtml(settings)}" style="color:${BRAND}">Turn off these emails</a> in Settings any time.</p>
 </main>
+</td></tr></table>
 </body>
 </html>`;
 
-  return { subject: digestSubject(datasets), html, text };
+  return { subject, html, text };
 }

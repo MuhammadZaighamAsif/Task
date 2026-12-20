@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWeeklyDigest, digestSubject, escapeHtml, scoreLabel, settingsUrl, spreadsheetUrl, type DigestDataset } from "./weekly-digest";
+import { buildWeeklyDigest, digestHeadline, digestSubject, escapeHtml, scoreLabel, settingsUrl, spreadsheetUrl, type DigestDataset } from "./weekly-digest";
 
 const dataset = (over: Partial<DigestDataset> = {}): DigestDataset => ({
   name: "Customers & invoices",
@@ -69,7 +69,35 @@ describe("buildWeeklyDigest", () => {
   });
 });
 
+describe("message and layout", () => {
+  it("opens with a plain-language headline and a summary of the week", () => {
+    const { html, text } = buildWeeklyDigest({ ...base, datasets: [dataset(), dataset({ name: "Orders", slug: "orders", score: 40, issueCount: 6 })] });
+    expect(text).toContain("We found 10 things worth a look across 2 spreadsheets. Orders needs the most attention.");
+    expect(html).toContain("issues found");
+    expect(html).toContain("56/100");
+    expect(html).toContain("nothing in your data was changed");
+  });
+
+  it("names the state in words as well as colour, and points at the full report when issues are cut off", () => {
+    const { html } = buildWeeklyDigest({ ...base, datasets: [dataset()] });
+    expect(html).toContain("72/100 &middot; Needs attention");
+    expect(html).toContain("and 2 more issues in the full report.");
+    expect(html).toContain("Review Customers &amp; invoices");
+  });
+
+  it("starts with a hidden preheader and uses no images", () => {
+    const { html } = buildWeeklyDigest({ ...base, datasets: [dataset({ issueCount: 0, topIssues: [] })] });
+    expect(html).toContain("No issues found. Nothing was changed in your data.");
+    expect(html).not.toContain("<img");
+  });
+});
+
 describe("helpers", () => {
+  it("writes the headline for clean and messy weeks", () => {
+    expect(digestHeadline([dataset({ issueCount: 0, topIssues: [] })])).toBe("Good news: your spreadsheet looks clean this week.");
+    expect(digestHeadline([dataset({ issueCount: 1 })])).toBe("We found 1 thing worth a look in Customers & invoices.");
+  });
+
   it("summarises several spreadsheets in the subject", () => {
     expect(digestSubject([dataset(), dataset({ issueCount: 1 })])).toBe("Your weekly data health report: 5 issues across 2 spreadsheets");
   });
