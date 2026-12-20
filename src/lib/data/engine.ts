@@ -255,6 +255,11 @@ function resultColumn(column: Column | undefined): ResultColumn | undefined {
   return column ? { label: column.label, type: column.type, ...(column.currency ? { currency: column.currency } : {}) } : undefined;
 }
 
+/** The filters of a plan as plain data (absent when there are none), kept on the result. */
+function whereOf(plan: Where): { where: { filters: Filter[]; match: Where["match"] } } | Record<string, never> {
+  return plan.filters.length > 0 ? { where: { filters: plan.filters.map((f) => ({ ...f })), match: plan.match } } : {};
+}
+
 /** Run a validated query over rows. `total` is always the full match count. */
 export function runQuery(rows: DataRow[], columns: Column[], plan: QueryPlan): QueryResult {
   const matched = filterRows(rows, plan, columns);
@@ -307,6 +312,7 @@ export function runQuery(rows: DataRow[], columns: Column[], plan: QueryPlan): Q
           ...(skipped > 0 ? { skipped } : {}),
           matched: matched.length,
           outOf: rows.length,
+          ...whereOf(plan),
         };
       }
     }
@@ -320,6 +326,7 @@ export function runQuery(rows: DataRow[], columns: Column[], plan: QueryPlan): Q
       ...(skipped > 0 ? { skipped } : {}),
       matched: matched.length,
       outOf: rows.length,
+      ...whereOf(plan),
     };
   }
 
@@ -333,6 +340,7 @@ export function runQuery(rows: DataRow[], columns: Column[], plan: QueryPlan): Q
     columns,
     ...(plan.sort && sortCol ? { sort: plan.sort } : {}),
     ...(plan.filters.length > 0 ? { scope: describeWhere(plan, columns) } : {}),
+    ...whereOf(plan),
     outOf: rows.length,
   };
 }

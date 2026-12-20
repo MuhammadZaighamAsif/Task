@@ -163,11 +163,11 @@ export function validateTabChange(raw: unknown, tabs: readonly TabInfo[]): { ok:
 export function describeTabChange(change: TabChange): string {
   switch (change.op) {
     case "add":
-      return `I can add a tab called "${change.name}"${change.columns ? ` with ${change.columns.length} ${change.columns.length === 1 ? "column" : "columns"}` : ""}. Nothing changes until you confirm.`;
+      return `Add the tab "${change.name}"${change.columns ? ` with ${change.columns.length} ${change.columns.length === 1 ? "column" : "columns"}` : ""}.`;
     case "rename":
-      return `I can rename the tab "${change.from}" to "${change.name}". Nothing changes until you confirm.`;
+      return `Rename the tab "${change.from}" to "${change.name}".`;
     case "remove":
-      return `I can delete the tab "${change.label}" and its ${change.rowCount.toLocaleString("en-US")} ${change.rowCount === 1 ? "row" : "rows"}. The other tabs stay. This can't be undone, so export it first if you want a copy.`;
+      return `Delete the tab "${change.label}" and its ${change.rowCount.toLocaleString("en-US")} ${change.rowCount === 1 ? "row" : "rows"}. This can't be undone.`;
   }
 }
 

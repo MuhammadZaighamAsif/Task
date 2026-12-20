@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Download, FileSpreadsheet, Layers, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { ChevronRight, Download, FileSpreadsheet, FileText, Layers, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -219,6 +219,10 @@ function DatasetRow({
           <DropdownMenuItem className="min-h-9" render={<a href={exportUrl(dataset.id, "csv")} download />}>
             <Download aria-hidden="true" />
             Export to CSV
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-9" render={<a href={exportUrl(dataset.id, "pdf")} download />}>
+            <FileText aria-hidden="true" />
+            Export to PDF
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" className="min-h-9" onClick={onDelete}>

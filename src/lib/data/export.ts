@@ -4,11 +4,12 @@ import ExcelJS from "exceljs";
 import Papa from "papaparse";
 import type { CellValue, Column, DataRow } from "./types";
 
-export type ExportFormat = "xlsx" | "csv";
+export type ExportFormat = "xlsx" | "csv" | "pdf";
 
 export const EXPORT_CONTENT_TYPES: Record<ExportFormat, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   csv: "text/csv; charset=utf-8",
+  pdf: "application/pdf",
 };
 
 /** `customers-and-invoices-2026-12-18.xlsx` (ASCII-safe slug + date). */

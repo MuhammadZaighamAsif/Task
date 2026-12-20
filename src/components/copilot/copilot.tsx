@@ -7,7 +7,7 @@ import { useCurrentDatasetId } from "@/components/data/current-dataset";
 import { useUpgradePrompt } from "@/components/paywall/use-upgrade-prompt";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { siteConfig } from "@/config/site";
-import { COPILOT_OPEN_EVENT, type CopilotOpenDetail } from "@/lib/data/types";
+import { COPILOT_OPEN_EVENT, TABLE_FILTER_EVENT, type CopilotOpenDetail } from "@/lib/data/types";
 import type { Plan } from "@/lib/plans";
 import { cn, noopSubscribe } from "@/lib/utils";
 import type { Usage } from "./api";
@@ -69,6 +69,15 @@ export function Copilot({ userId, plan, initialUsage }: { userId: string; plan: 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [toggle]);
+
+  // "Show these rows" filters the table behind us. On a phone the panel covers it, so step aside.
+  useEffect(() => {
+    const onShowRows = () => {
+      if (window.matchMedia("(max-width: 1023px)").matches) setOpen(false);
+    };
+    window.addEventListener(TABLE_FILTER_EVENT, onShowRows);
+    return () => window.removeEventListener(TABLE_FILTER_EVENT, onShowRows);
+  }, []);
 
   // Other parts of the app ask us to open, optionally with a prefilled prompt.
   useEffect(() => {

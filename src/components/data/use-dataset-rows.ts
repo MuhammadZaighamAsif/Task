@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { TABLE_PAGE_SIZE, type Column, type DataRow, type RowData, type Where } from "@/lib/data/types";
+import { toast } from "sonner";
+import { TABLE_FILTER_EVENT, TABLE_PAGE_SIZE, type Column, type DataRow, type RowData, type TableFilterDetail, type Where } from "@/lib/data/types";
 import { errorMessage, fetchRows } from "./api";
-import { buildWhere, type FilterChip } from "./filters";
+import { buildWhere, whereToChips, type FilterChip } from "./filters";
 
 const CHUNK_SIZE = TABLE_PAGE_SIZE;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -182,6 +183,25 @@ export function useDatasetRows(datasetId: string, columns: readonly Column[], in
   const appendRowLocal = useCallback((row: DataRow) => {
     setLoaded((value) => (value ? { ...value, rows: appendRows(value.rows, [row]), total: value.total + 1 } : value));
   }, []);
+
+  // "Show these rows" under an assistant answer puts that answer's filters on this table.
+  useEffect(() => {
+    function onShow(event: Event) {
+      const detail = (event as CustomEvent<TableFilterDetail | undefined>).detail;
+      if (!detail || detail.datasetId !== datasetId) return;
+      const next = whereToChips(detail.where, columns);
+      if (!next) {
+        toast.info("The table's filters can't show this one. Ask the assistant to list the rows instead.");
+        return;
+      }
+      setChips(next);
+      setMatch(detail.where.match);
+      setSearchInput("");
+      setSearch("");
+    }
+    window.addEventListener(TABLE_FILTER_EVENT, onShow);
+    return () => window.removeEventListener(TABLE_FILTER_EVENT, onShow);
+  }, [datasetId, columns]);
 
   const addChip = useCallback((chip: FilterChip) => setChips((value) => [...value, chip]), []);
   const removeChip = useCallback((id: string) => setChips((value) => value.filter((c) => c.id !== id)), []);

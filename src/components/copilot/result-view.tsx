@@ -1,14 +1,16 @@
 "use client";
 
 import { Fragment, useState, type ReactNode } from "react";
-import { BarChart3, Table2 } from "lucide-react";
+import { BarChart3, Download, Filter as FilterIcon, Table2 } from "lucide-react";
 import type { Column, QueryResult } from "@/lib/data/types";
 import { formatNumber } from "@/lib/ai/data-copilot";
 import { cn } from "@/lib/utils";
 import { buildChart, formatGroupKey, formatGroupValue } from "./chart-data";
 import { ChartView } from "./chart-view";
 import { formatCell, rowsLabel } from "./format";
-import { formatValueResult } from "./result-text";
+import { useCurrentDatasetId } from "@/components/data/current-dataset";
+import { showRowsInTable } from "@/components/data/events";
+import { formatValueResult, resultFilename, resultToCsv } from "./result-text";
 
 const PREVIEW_ROWS = 10;
 const MAX_COLUMNS = 6;
@@ -112,7 +114,7 @@ function ValueResult({ result }: { result: Extract<QueryResult, { kind: "value" 
   );
 }
 
-function GroupsTable({ result }: { result: Extract<QueryResult, { kind: "groups" }> }) {
+export function GroupsTable({ result }: { result: Extract<QueryResult, { kind: "groups" }> }) {
   return (
     <div className="max-h-64 overflow-auto overscroll-contain rounded-lg border border-border" tabIndex={0} role="region" aria-label={result.label}>
       <table className="w-full border-collapse text-left text-xs">
@@ -169,7 +171,7 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (view: View) => 
 }
 
 /** A result that can be a chart: the same numbers as a table or as a chart, one tap apart. */
-function Switchable({ result, defaultView, table }: { result: QueryResult; defaultView: View; table: ReactNode }) {
+export function Switchable({ result, defaultView, table }: { result: QueryResult; defaultView: View; table: ReactNode }) {
   const chart = buildChart(result);
   const [view, setView] = useState<View>(defaultView);
   if (!chart) return <>{table}</>;
@@ -232,8 +234,66 @@ function CompareResult({ result }: { result: Extract<QueryResult, { kind: "compa
   );
 }
 
+const ACTION_BUTTON =
+  "inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-xs outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 lg:min-h-8";
+
+export function downloadCsv(result: QueryResult): void {
+  const csv = resultToCsv(result);
+  if (!csv) return;
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = resultFilename("label" in result ? result.label : "answer");
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** What to do with an answer: look at the rows behind it in the table, or take it into a spreadsheet. */
+function ResultActions({ result }: { result: QueryResult }) {
+  const datasetId = useCurrentDatasetId();
+  const where = result.kind === "compare" ? undefined : result.where;
+  // The table's filter builder has no "one of" filter; those answers stay as they are.
+  const canShow = datasetId !== null && where !== undefined && where.filters.every((filter) => filter.op !== "in");
+  const canDownload = resultToCsv(result) !== null;
+  if (!canShow && !canDownload) return null;
+
+  const partial = result.kind === "rows" && result.total > result.rows.length;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {canShow && datasetId && where ? (
+        <button type="button" className={ACTION_BUTTON} onClick={() => showRowsInTable(datasetId, where)}>
+          <FilterIcon aria-hidden="true" className="size-3.5" />
+          Show these rows in the table
+        </button>
+      ) : null}
+      {canDownload ? (
+        <button
+          type="button"
+          className={ACTION_BUTTON}
+          onClick={() => downloadCsv(result)}
+          title={partial ? `Includes the ${formatNumber(result.kind === "rows" ? result.rows.length : 0)} rows shown here. Use the table's Export for all of them.` : undefined}
+        >
+          <Download aria-hidden="true" className="size-3.5" />
+          Download CSV
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /** A computed answer, rendered inline in the conversation. */
 export function ResultView({ result }: { result: QueryResult }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <ResultBody result={result} />
+      <ResultActions result={result} />
+    </div>
+  );
+}
+
+function ResultBody({ result }: { result: QueryResult }) {
   switch (result.kind) {
     case "rows":
       return result.total === 0 || result.rows.length === 0 ? (

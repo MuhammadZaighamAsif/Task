@@ -120,6 +120,9 @@ export type ComparePlan = {
   where?: Where;
 };
 
+/** The filters an answer was worked out from, so the same rows can be shown in the table. Absent when every row was used. */
+export type ResultWhere = { filters: Filter[]; match: Where["match"] };
+
 /** What a chart or table needs to know about the column behind a result. */
 export type ResultColumn = { label: string; type: ColumnType; currency?: string };
 
@@ -134,6 +137,8 @@ export type QueryResult =
       sort?: { column: string; direction: "asc" | "desc" };
       /** The filters in plain words ("Status is Unpaid and Amount is over 500"); absent when every row was considered. */
       scope?: string;
+      /** The same filters as data, for "show these rows in the table". */
+      where?: ResultWhere;
       /** Rows in the table when the question was asked (absent in results saved earlier). */
       outOf?: number;
     }
@@ -148,6 +153,8 @@ export type QueryResult =
       /** Rows that matched the filters, and rows in the table (both absent in results saved earlier). */
       matched?: number;
       outOf?: number;
+      /** The filters used, for "show these rows in the table". */
+      where?: ResultWhere;
     }
   | {
       kind: "groups";
@@ -163,6 +170,8 @@ export type QueryResult =
       /** Rows that matched the filters, and rows in the table (absent in results saved earlier). */
       matched?: number;
       outOf?: number;
+      /** The filters used, for "show these rows in the table". */
+      where?: ResultWhere;
     }
   | {
       kind: "compare";
@@ -300,6 +309,10 @@ export type DatasetChangedDetail = {
    */
   scope?: "cells";
 };
+
+/** Dispatched on window to show a set of filters on the open table ("show these rows" under an answer). */
+export const TABLE_FILTER_EVENT = "table:filter";
+export type TableFilterDetail = { datasetId: string; where: ResultWhere };
 
 /** Dispatched on window to open the floating copilot, optionally with a prefilled prompt. */
 export const COPILOT_OPEN_EVENT = "copilot:open";
