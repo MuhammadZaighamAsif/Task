@@ -103,12 +103,13 @@ export function Copilot({ userId, plan, initialUsage }: { userId: string; plan: 
     closePanel();
   }
 
+  // The assistant sits above a full-screen sheet (z-40) but below dialogs and menus (z-50).
   const label = `${siteConfig.name} AI assistant`;
 
   return (
     <>
       {open ? (
-        <div className="fixed inset-0 z-40 bg-foreground/30 lg:hidden print:hidden" aria-hidden onClick={closePanel} />
+        <div className="fixed inset-0 z-45 bg-foreground/30 lg:hidden print:hidden" aria-hidden onClick={closePanel} />
       ) : null}
 
       <div
@@ -120,7 +121,7 @@ export function Copilot({ userId, plan, initialUsage }: { userId: string; plan: 
         hidden={!open}
         onKeyDown={onKeyDown}
         className={cn(
-          "fixed z-40 flex flex-col overflow-hidden border border-border bg-card text-card-foreground shadow-xl outline-none print:hidden",
+          "fixed z-45 flex flex-col overflow-hidden border border-border bg-card text-card-foreground shadow-xl outline-none print:hidden",
           // Phones and tablets: a full-height bottom sheet over everything, including the tab bar.
           "inset-x-0 top-10 rounded-t-2xl border-b-0",
           // Desktop: a floating card above the button that leaves the table usable.
@@ -161,7 +162,7 @@ export function Copilot({ userId, plan, initialUsage }: { userId: string; plan: 
                 aria-keyshortcuts="Control+J Meta+J"
                 data-copilot-fab=""
                 className={cn(
-                  "fixed right-4 bottom-[calc(4rem+env(safe-area-inset-bottom)+1rem)] z-40 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-1 ring-foreground/10 transition-[transform,background-color,box-shadow] outline-none hover:bg-primary/90 hover:shadow-xl focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-px motion-reduce:transition-none print:hidden",
+                  "fixed right-4 bottom-[calc(4rem+env(safe-area-inset-bottom)+1rem)] z-45 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-1 ring-foreground/10 transition-[transform,background-color,box-shadow] outline-none hover:bg-primary/90 hover:shadow-xl focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-px motion-reduce:transition-none print:hidden",
                   "lg:right-6 lg:bottom-6",
                   // The sheet covers the button on small screens; its own Close button takes over.
                   open && "max-lg:hidden",

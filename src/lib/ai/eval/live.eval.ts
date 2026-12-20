@@ -50,7 +50,7 @@ describe("assistant evaluation against the real model", () => {
       let why = "";
       for (let i = 0; i < runs; i += 1) {
         try {
-          const outcome = await runPipeline({ sheet: scenario.sheet, others: scenario.others, messages: scenario.messages, ask: liveAsk });
+          const outcome = await runPipeline({ sheet: scenario.sheet, others: scenario.others, tabs: scenario.tabs, messages: scenario.messages, ask: liveAsk });
           const problem = scenario.check(outcome);
           if (problem === null) passed += 1;
           else why = problem;

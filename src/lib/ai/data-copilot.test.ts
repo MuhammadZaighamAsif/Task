@@ -87,6 +87,7 @@ describe("parseIntent", () => {
     expect(parseIntent(JSON.stringify({ query: { filters: [], match: "all" }, text: "{total}" }))).toMatchObject({ ok: true, intent: { type: "query" } });
     const both = { queries: [], action: { plan: change.plan, text: "ok" }, more_changes: true };
     expect(parseIntent(JSON.stringify(both))).toMatchObject({ ok: true, intent: { type: "multi", moreChanges: true } });
+    expect(parseIntent(JSON.stringify({ change: { op: "add", name: "Stock" }, text: "ok" }))).toMatchObject({ ok: true, intent: { type: "tab" } });
   });
 
   it("still refuses a reply that says nothing about what it is", () => {
