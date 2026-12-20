@@ -2,7 +2,7 @@
 
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Kbd } from "./shortcuts-dialog";
+import { Kbd } from "@/components/ui/kbd";
 
 /** Floats above the table while edits are waiting to be saved. */
 export function UnsavedBar({ count, saving, onSave, onDiscard }: { count: number; saving: boolean; onSave: () => void; onDiscard: () => void }) {

@@ -10,7 +10,7 @@ import { firstName } from "@/components/dashboard/format";
 import { RecentActivity } from "@/components/dashboard/recent-activity";
 import { StatCards } from "@/components/dashboard/stat-cards";
 import { UpgradeBanner } from "@/components/dashboard/upgrade-banner";
-import { UpgradedToast } from "@/components/dashboard/upgraded-toast";
+import { UpgradedToast } from "@/components/paywall/upgraded-toast";
 import { UsageChart } from "@/components/dashboard/usage-chart";
 import { buildUsageSeries, lastDays, type UsageRow } from "@/components/dashboard/usage-series";
 import { WelcomeCard } from "@/components/dashboard/welcome-card";

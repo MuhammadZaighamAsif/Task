@@ -25,7 +25,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { overlayIsOpen, SHORTCUT_KEYS, useSheetShortcuts } from "./sheet-shortcuts";
 import { EMPTY_DRAFTS, draftCellKeys, draftCount, dropColumn, dropRows, redoDraft, stageDraft, stageDrafts, undoDraft, type DraftState } from "./draft-edits";
-import { Kbd, ShortcutsDialog } from "./shortcuts-dialog";
+import { ShortcutsDialog } from "./shortcuts-dialog";
 import { UnsavedBar } from "./unsaved-bar";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +36,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
 import { useUpgradePrompt } from "@/components/paywall/use-upgrade-prompt";
 import type {
   ActionPlan,

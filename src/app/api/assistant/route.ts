@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { generate } from "@/lib/ai/gemini";
 import {
   AI_NOT_CONFIGURED_MESSAGE,
@@ -7,6 +6,7 @@ import {
   buildTurns,
   createChatRequestSchema,
 } from "@/lib/ai/assistant";
+import { json } from "@/lib/data/http";
 import { consumeUsage, getViewer, refundUsage } from "@/lib/entitlements";
 import { isConfigured } from "@/lib/env";
 import { LIMIT_REACHED, type LimitReachedBody } from "@/lib/plans";
@@ -14,10 +14,6 @@ import { LIMIT_REACHED, type LimitReachedBody } from "@/lib/plans";
 export const maxDuration = 60;
 
 const schema = createChatRequestSchema();
-
-function json(body: unknown, status: number) {
-  return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
-}
 
 export async function POST(request: Request) {
   const viewer = await getViewer();

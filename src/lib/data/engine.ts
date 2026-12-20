@@ -13,6 +13,8 @@
  * The pseudo column `__id` (ROW_ID_COLUMN) targets rows by id. It supports
  * eq/neq/in only and is how row edits and health-check fixes address exact rows.
  */
+import { plural } from "@/lib/plural";
+import { isRecord } from "@/lib/utils";
 import { uniqueColumnKey } from "./blank";
 import { isEmptyCell, parseBooleanText, parseDateText, parseNumeric, parseValue } from "./detect";
 import {
@@ -342,10 +344,6 @@ const TYPE_NOUNS: Record<ColumnType, string> = {
   url: "a web address",
 };
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function columnList(columns: Column[]): string {
   return columns.map((c) => c.label).join(", ");
 }
@@ -637,10 +635,6 @@ export function validatePlan(plan: unknown, columns: Column[]): Check<{ plan: Ac
 // Plain-language descriptions
 // ---------------------------------------------------------------------------
 
-function pluralRows(n: number): string {
-  return `${n.toLocaleString("en-US")} ${n === 1 ? "row" : "rows"}`;
-}
-
 export function describeValue(value: CellValue | undefined): string {
   if (value === null || value === undefined || value === "") return "empty";
   if (typeof value === "boolean") return value ? "yes" : "no";
@@ -686,9 +680,9 @@ export function describeAction(plan: ActionPlan, affected: number, columns: Colu
   if (plan.kind === "rename_column") return `Rename the "${label(plan.column)}" column to "${plan.label}"`;
   if (plan.kind === "update") {
     const sets = Object.entries(plan.set).map(([k, v]) => `${label(k)} to ${describeValue(v)}`);
-    return `Update ${pluralRows(affected)}: set ${sets.join(" and ")}`;
+    return `Update ${plural(affected, "row")}: set ${sets.join(" and ")}`;
   }
-  if (plan.kind === "delete") return `Delete ${pluralRows(affected)}`;
+  if (plan.kind === "delete") return `Delete ${plural(affected, "row")}`;
   return `Add ${affected.toLocaleString("en-US")} new ${affected === 1 ? "row" : "rows"}`;
 }
 
@@ -782,10 +776,6 @@ function clip(text: string, max = 60): string {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
-function countOf(n: number, one: string, many: string): string {
-  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-}
-
 /** Match the keys of this sheet against another sheet's, deterministically. */
 export function runCompare(
   rows: DataRow[],
@@ -827,7 +817,7 @@ export function runCompare(
         if (values.length < MAX_COMPARE_VALUES) values.push(String(cell).trim());
       }
     }
-    const subject = `${missing.toLocaleString("en-US")} of ${countOf(seen.size, "distinct value", "distinct values")} in ${there}`;
+    const subject = `${missing.toLocaleString("en-US")} of ${plural(seen.size, "distinct value", "distinct values")} in ${there}`;
     const label =
       missing === 0
         ? `Every distinct value in ${there} (${seen.size.toLocaleString("en-US")}) also appears in ${here} (${via}).`
@@ -869,7 +859,7 @@ export function runCompare(
         ? `None of the ${considered.toLocaleString("en-US")} ${considered === 1 ? "row" : "rows"} in ${here} appear in ${there} (${via}).`
         : `${of} ${total === 1 ? "also appears" : "also appear"} in ${there} (${via}).`;
   }
-  if (emptyKeys > 0) label += ` ${countOf(emptyKeys, "row", "rows")} with an empty value ${emptyKeys === 1 ? "was" : "were"} skipped.`;
+  if (emptyKeys > 0) label += ` ${plural(emptyKeys, "row", "rows")} with an empty value ${emptyKeys === 1 ? "was" : "were"} skipped.`;
 
   return {
     kind: "compare",

@@ -9,11 +9,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { siteConfig } from "@/config/site";
 import { COPILOT_OPEN_EVENT, type CopilotOpenDetail } from "@/lib/data/types";
 import type { Plan } from "@/lib/plans";
-import { cn } from "@/lib/utils";
+import { cn, noopSubscribe } from "@/lib/utils";
 import type { Usage } from "./api";
 import { CopilotPanel } from "./copilot-panel";
 
-const noopSubscribe = () => () => undefined;
 const detectApple = () => /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
 
 /**

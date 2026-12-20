@@ -1,6 +1,7 @@
 import type { ActionPreview, QueryResult } from "@/lib/data/types";
 import type { CopilotPart } from "@/lib/ai/data-copilot";
 import { parseTabChange, type TabChange } from "@/lib/data/workbook";
+import { isRecord } from "@/lib/utils";
 import { isActionPreview, isQueryResult, parseParts } from "./api";
 
 export type PreviewState = "pending" | "applying" | "applied" | "cancelled" | "stale";
@@ -26,6 +27,14 @@ export type CopilotMessage = {
 };
 
 export const MAX_STORED_MESSAGES = 40;
+
+let idCounter = 0;
+/** A client-side id for a message, unique within the page. */
+export function newId(): string {
+  idCounter += 1;
+  return `${Date.now().toString(36)}-${idCounter}`;
+}
+
 /** Rows of a stored result kept in session storage (the UI shows 10). */
 const STORED_RESULT_ROWS = 10;
 
@@ -37,10 +46,6 @@ export function storageKey(userId: string, contextKey: string): string {
 
 const PREVIEW_STATES: readonly PreviewState[] = ["pending", "applying", "applied", "cancelled", "stale"];
 const UNDO_STATES: readonly UndoState[] = ["available", "undoing", "undone"];
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /**
  * Read one stored message. A preview that was waiting for confirmation is
@@ -57,14 +62,10 @@ export function parseStoredMessage(value: unknown): CopilotMessage | null {
   if (isQueryResult(value.result)) message.result = value.result;
   const parts = parseParts(value.parts);
   if (parts) message.parts = parts;
-  if (isActionPreview(value.preview)) {
-    message.preview = value.preview;
-    const stored = PREVIEW_STATES.find((s) => s === value.previewState);
-    message.previewState = stored === undefined || stored === "pending" || stored === "applying" ? "stale" : stored;
-  }
   const tabChange = parseTabChange(value.tabChange);
-  if (tabChange) {
-    message.tabChange = tabChange;
+  if (isActionPreview(value.preview) || tabChange) {
+    if (isActionPreview(value.preview)) message.preview = value.preview;
+    if (tabChange) message.tabChange = tabChange;
     const stored = PREVIEW_STATES.find((s) => s === value.previewState);
     message.previewState = stored === undefined || stored === "pending" || stored === "applying" ? "stale" : stored;
   }

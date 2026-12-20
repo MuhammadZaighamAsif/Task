@@ -2,9 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { noopSubscribe } from "@/lib/utils";
 import { carriedFullscreen } from "./fullscreen-carry";
-
-const noopSubscribe = () => () => undefined;
 
 /**
  * What shows while a spreadsheet page loads. When the reader moved here from another tab in full screen, it

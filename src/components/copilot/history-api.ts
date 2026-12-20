@@ -1,4 +1,5 @@
 import type { ChatThread, ChatThreadSummary } from "@/lib/chats/types";
+import { isRecord } from "@/lib/utils";
 
 /**
  * Client for /api/chats. Any failure (table missing, offline, 5xx) throws a
@@ -11,10 +12,6 @@ export class HistoryError extends Error {
     this.name = "HistoryError";
     this.status = status;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function isThreadSummary(value: unknown): value is ChatThreadSummary {

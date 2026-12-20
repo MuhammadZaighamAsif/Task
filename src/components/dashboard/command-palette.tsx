@@ -7,10 +7,11 @@ import { CornerDownLeft, Search } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Kbd } from "@/components/ui/kbd";
 import { siteConfig } from "@/config/site";
 import { COPILOT_OPEN_EVENT } from "@/lib/data/types";
 import type { Plan } from "@/lib/plans";
-import { cn } from "@/lib/utils";
+import { cn, noopSubscribe } from "@/lib/utils";
 import {
   buildPaletteItems,
   flattenSections,
@@ -25,7 +26,6 @@ import {
 } from "./palette-items";
 import { getNavIcon } from "./nav-icons";
 
-const noopSubscribe = () => () => {};
 const isApplePlatform = () => /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 
 /** True on Apple devices (shows ⌘ instead of Ctrl). False on the server, so markup matches. */
@@ -73,14 +73,6 @@ function rememberCommand(id: string): void {
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
-
-function Kbd({ children }: { children: string }) {
-  return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1.5 font-sans text-[0.7rem] font-medium text-muted-foreground">
-      {children}
-    </kbd>
-  );
 }
 
 /**

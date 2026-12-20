@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AI_NOT_CONFIGURED_MESSAGE, assistantErrorMessage, buildTurns, createChatRequestSchema } from "@/lib/ai/assistant";
 import {
@@ -31,6 +30,7 @@ import {
   validateQuery,
   type CompareSheet,
 } from "@/lib/data/engine";
+import { json } from "@/lib/data/http";
 import { buildPreview, getDataset, listWorkbookTabs, loadAllRows, loadFirstRows } from "@/lib/data/store";
 import type { ActionPlan, ActionPreview, CopyRowsPlan, DataRow, DatasetSummary, QueryResult } from "@/lib/data/types";
 import { consumeUsage, getViewer, refundUsage } from "@/lib/entitlements";
@@ -56,10 +56,6 @@ const idSchema = z.string().uuid();
 const schema = createChatRequestSchema().extend({
   extraDatasetIds: z.array(idSchema).max(COPILOT_LIMITS.maxExtraSheets).optional(),
 });
-
-function json(body: unknown, status: number) {
-  return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
-}
 
 /**
  * One extra, optional model call: describe the single row a question matched. It sends only that

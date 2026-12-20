@@ -10,6 +10,7 @@
  *   recorded `before`. That is expected: undo means "put this change back as it
  *   was", and the later edit stays visible in the change log.
  */
+import { isRecord } from "@/lib/utils";
 import { coerceValue } from "./detect";
 import { filterRows } from "./engine";
 import type { ChangeKind, Column, DataRow, RowActionPlan, RowChange, RowData } from "./types";
@@ -81,10 +82,6 @@ export function planChanges(
   return out;
 }
 
-export function changeKindOf(plan: RowActionPlan): Exclude<ChangeKind, "import" | "undo"> {
-  return plan.kind;
-}
-
 /** What to write to reverse a recorded change. */
 export function invertChanges(kind: ChangeKind, changes: StoredChange[]): UndoOps {
   const ops: UndoOps = { deleteIds: [], insert: [], restore: [] };
@@ -105,13 +102,7 @@ export function swapChanges(changes: StoredChange[]): StoredChange[] {
   return changes.map((c) => ({ rowId: c.rowId, before: c.after, after: c.before, ...(c.position !== undefined ? { position: c.position } : {}) }));
 }
 
-export function undoAffected(ops: UndoOps): number {
-  return ops.deleteIds.length + ops.insert.length + ops.restore.length;
-}
-
-function isRowData(v: unknown): v is RowData {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
+const isRowData = (v: unknown): v is RowData => isRecord(v);
 
 /** Defensive parse of the jsonb column back into StoredChange[] (drops malformed entries). */
 export function parseStoredChanges(json: unknown): StoredChange[] {
