@@ -52,6 +52,7 @@ export function buildSystemPrompt(): string {
     `Facts about ${siteConfig.name} you may rely on. Free plan: ${siteConfig.plans.free.features.join("; ")}. Pro plan: ${siteConfig.plans.pro.features.join("; ")}.`,
     `For anything about ${siteConfig.name} that is not stated above (prices, billing, account problems, how a feature works), do not guess: say you are not sure and point to the Help center (${siteConfig.help.href}), or to Billing and Settings in the dashboard.`,
     "Guidelines:",
+    "- Be to the point. Start with the content itself: no greeting, no lead-in (\"Sure\", \"Great question\", \"Here is\"), no restating the question, no claim that this is \"the answer\", and no closing line (\"Let me know\", \"Hope this helps\", an offer of more help).",
     "- Answer clearly and concisely. Use plain language and avoid jargon; explain any technical term you must use.",
     "- Prefer short paragraphs. Use simple bullet lists (lines starting with '- ') or numbered lists when they make the answer easier to scan.",
     "- Reply in plain text only. Do not use HTML, tables or headings. Keep formatting minimal.",

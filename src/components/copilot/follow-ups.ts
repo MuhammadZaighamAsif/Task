@@ -48,7 +48,9 @@ function forResult(result: QueryResult, columns: readonly Column[]): Suggestion[
       if (category) {
         out.push(ask(`${result.label}, broken down by ${category.label}`, `Break this down by ${category.label}`));
       }
-      if ((result.matched ?? 1) > 0 && /where /i.test(result.label)) {
+      // The "Show these rows in the table" button covers this when the table can show the same filters.
+      const tableCanShow = result.where !== undefined && result.where.filters.every((filter) => filter.op !== "in");
+      if (!tableCanShow && (result.matched ?? 1) > 0 && /where /i.test(result.label)) {
         out.push(ask(`Show the rows behind: ${result.label}`, "Show the rows behind this"));
       }
       return out;

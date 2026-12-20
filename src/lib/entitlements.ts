@@ -1,6 +1,8 @@
 import "server-only";
 
 import { cache } from "react";
+import { effectivePlan } from "@/lib/admin/config";
+import { serverEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getPlanLimits, type Plan, type PlanLimits, type UsageKind } from "@/lib/plans";
@@ -62,7 +64,8 @@ const loadViewer = cache(async (verify: boolean): Promise<Viewer | null> => {
     .eq("id", user.id)
     .maybeSingle<ProfileRow>();
 
-  const plan: Plan = row?.plan === "pro" ? "pro" : "free";
+  // Admins (ADMIN_EMAILS) always have Pro, whatever is stored or billed.
+  const plan: Plan = effectivePlan(row?.plan === "pro" ? "pro" : "free", user.email, serverEnv.adminEmails(), isGuest);
   return {
     user,
     isGuest,

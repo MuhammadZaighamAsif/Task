@@ -4,9 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  BarChart3,
   ChevronDown,
   ChevronLeft,
+  Columns3,
   Download,
+  FilePlus2,
+  FileText,
   Grid3x3,
   Keyboard,
   History,
@@ -16,6 +20,7 @@ import {
   Minimize2,
   MoreHorizontal,
   Plus,
+  Rows3,
   Search,
   SearchX,
   Stethoscope,
@@ -43,7 +48,6 @@ import type {
   ActionPreview,
   CellValue,
   Column,
-  ColumnType,
   DataRow,
   DatasetSummary,
   HealthIssue,
@@ -74,10 +78,11 @@ import { SheetTips } from "./sheet-tips";
 import { DeleteColumnDialog } from "./delete-column-dialog";
 import { carriedFullscreen, clearCarriedFullscreen } from "./fullscreen-carry";
 import { WorkbookTabs } from "./workbook-tabs";
-import { ColumnDialog, NEW_COLUMN, type ColumnDialogState } from "./column-dialog";
+import { ChartsSheet } from "./charts-sheet";
+import { ColumnDialog, NEW_COLUMN, type ColumnDialogState, type ColumnSave } from "./column-dialog";
 import { DataTable } from "./data-table";
 import { EditableName } from "./editable-name";
-import { notifyDatasetChanged, onDatasetChanged, openCopilot } from "./events";
+import { notifyDatasetChanged, onDatasetChanged, openCopilot, requestAddTab } from "./events";
 import { FilterChips, FilterSheet } from "./filter-sheet";
 import { uniqueColumnKey } from "@/lib/data/blank";
 import { pluralize } from "./format";
@@ -157,6 +162,7 @@ export function DatasetManager({
   const [addOpen, setAddOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [healthOpen, setHealthOpen] = useState(false);
+  const [chartsOpen, setChartsOpen] = useState(false);
   const [columnDialog, setColumnDialog] = useState<ColumnDialogState>(null);
   const [historyToken, setHistoryToken] = useState(0);
   const [flagged, setFlagged] = useState<Flagged | null>(null);
@@ -439,11 +445,11 @@ export function DatasetManager({
     if (problem) toast.error(problem);
   }
 
-  async function saveColumn(column: Column, next: { label: string; type: ColumnType }): Promise<string | null> {
+  async function saveColumn(column: Column, next: ColumnSave): Promise<string | null> {
     if (column.key === NEW_COLUMN.key) {
       const added: Column = { key: uniqueColumnKey(next.label, dataset.columns.map((c) => c.key)), label: next.label, type: next.type };
       // From the right-click menu the column goes beside the one that was clicked; otherwise at the end.
-      const at = Math.max(0, Math.min(columnDialog?.at ?? dataset.columns.length, dataset.columns.length));
+      const at = Math.max(0, Math.min(next.at ?? columnDialog?.at ?? dataset.columns.length, dataset.columns.length));
       try {
         const updated = await updateDataset(id, { columns: [...dataset.columns.slice(0, at), added, ...dataset.columns.slice(at)] });
         setDataset(updated);
@@ -644,16 +650,29 @@ export function DatasetManager({
         Add
         <ChevronDown aria-hidden="true" className="size-3.5 opacity-70" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuItem className="min-h-11 sm:min-h-9" onClick={() => setAddOpen(true)}>
-          <Plus aria-hidden="true" />
-          Row
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuItem className="min-h-11 items-start sm:min-h-9" onClick={() => setAddOpen(true)}>
+          <Rows3 aria-hidden="true" className="mt-0.5" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span>Row</span>
+            <span className="text-xs font-normal text-muted-foreground">A new line of data</span>
+          </span>
           <DropdownMenuShortcut>{SHORTCUT_KEYS.addRow}</DropdownMenuShortcut>
         </DropdownMenuItem>
-        <DropdownMenuItem className="min-h-11 sm:min-h-9" onClick={() => setColumnDialog({ column: NEW_COLUMN, mode: "add" })}>
-          <Plus aria-hidden="true" />
-          Column
+        <DropdownMenuItem className="min-h-11 items-start sm:min-h-9" onClick={() => setColumnDialog({ column: NEW_COLUMN, mode: "add" })}>
+          <Columns3 aria-hidden="true" className="mt-0.5" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span>Column</span>
+            <span className="text-xs font-normal text-muted-foreground">A new field for every row</span>
+          </span>
           <DropdownMenuShortcut>{SHORTCUT_KEYS.addColumn}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11 items-start sm:min-h-9" onClick={requestAddTab}>
+          <FilePlus2 aria-hidden="true" className="mt-0.5" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span>Tab</span>
+            <span className="text-xs font-normal text-muted-foreground">Another sheet in this workbook</span>
+          </span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -669,6 +688,10 @@ export function DatasetManager({
         <span className="max-sm:sr-only">More</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem className={cn("min-h-11 sm:min-h-9", !fullscreen && "sm:hidden")} onClick={() => setChartsOpen(true)}>
+          <BarChart3 aria-hidden="true" />
+          Charts
+        </DropdownMenuItem>
         <DropdownMenuItem className={cn("min-h-11 sm:min-h-9", !fullscreen && "sm:hidden")} onClick={() => setHealthOpen(true)}>
           <Stethoscope aria-hidden="true" />
           Health check
@@ -684,6 +707,10 @@ export function DatasetManager({
         <DropdownMenuItem className="min-h-11 sm:min-h-9" render={<a href={exportUrl(id, "csv")} download />}>
           <Download aria-hidden="true" />
           Export to CSV
+        </DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11 sm:min-h-9" render={<a href={exportUrl(id, "pdf")} download />}>
+          <FileText aria-hidden="true" />
+          Export to PDF
         </DropdownMenuItem>
         {fullscreen ? (
           <DropdownMenuItem className="min-h-11 sm:min-h-9" onClick={toggleGridlines}>
@@ -757,6 +784,10 @@ export function DatasetManager({
               <Button onClick={() => openCopilot()} className="h-11 gap-1.5 sm:h-9">
                 <MessageSquare aria-hidden="true" />
                 Ask AI
+              </Button>
+              <Button variant="outline" onClick={() => setChartsOpen(true)} className="hidden h-11 gap-1.5 sm:inline-flex sm:h-9">
+                <BarChart3 aria-hidden="true" />
+                Charts
               </Button>
               <Button variant="outline" onClick={() => setHealthOpen(true)} className="hidden h-11 gap-1.5 sm:inline-flex sm:h-9">
                 <Stethoscope aria-hidden="true" />
@@ -926,7 +957,7 @@ export function DatasetManager({
         onOpenChange={(open) => (open ? undefined : setColumnToDelete(null))}
         onConfirm={deleteColumn}
       />
-      <ColumnDialog state={columnDialog} onOpenChange={(open) => (open ? undefined : setColumnDialog(null))} onSave={saveColumn} />
+      <ColumnDialog state={columnDialog} columns={dataset.columns} onOpenChange={(open) => (open ? undefined : setColumnDialog(null))} onSave={saveColumn} />
       <HistorySheet
         open={historyOpen}
         onOpenChange={setHistoryOpen}
@@ -935,6 +966,7 @@ export function DatasetManager({
         refreshToken={historyToken}
         onUpgrade={(reason) => openFor(reason, returnTo)}
       />
+      <ChartsSheet datasetId={id} open={chartsOpen} onOpenChange={setChartsOpen} />
       <HealthSheet
         plan={plan}
         datasetId={id}

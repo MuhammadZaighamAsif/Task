@@ -90,6 +90,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!idSchema.safeParse(id).success) return json({ error: "not_found", message: "We couldn't find that table." }, 404);
 
   const supabase = await createClient();
+  // Independent of the checks below, so it runs alongside them instead of after.
+  const workbookTabsLoading = listWorkbookTabs(supabase, id).then(
+    (tabs) => tabs,
+    () => [],
+  );
   const lookup = await getDataset(supabase, id).then(
     (found) => ({ ok: true as const, found }),
     () => ({ ok: false as const }),
@@ -118,10 +123,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   // Every extra sheet must be one of the user's own (the client is RLS-scoped) and not the open one.
   // The other tabs of the sheet's own workbook are included without the user picking them; picked sheets come first.
-  const workbookTabs = await listWorkbookTabs(supabase, id).then(
-    (tabs) => tabs,
-    () => [],
-  );
+  const workbookTabs = await workbookTabsLoading;
   const siblingIds = workbookTabs.map((tab) => tab.id).filter((tabId) => tabId !== id);
   // The tabs the assistant may add to, rename or remove: this workbook's, or just this sheet when it is on its own.
   const tabs: (TabInfo & { current?: boolean; slug: string })[] =
@@ -132,12 +134,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const extraIds = [...new Set([...picked, ...siblingIds])].slice(0, COPILOT_LIMITS.maxOtherSheets);
   const others: DatasetSummary[] = [];
   try {
-    for (const extra of extraIds) {
-      const found = await getDataset(supabase, extra);
-      if (!found) {
+    const found = await Promise.all(extraIds.map((extra) => getDataset(supabase, extra)));
+    for (const other of found) {
+      if (!other) {
         return json({ error: "not_found", message: "One of the other sheets couldn't be found. Pick it again and retry." }, 404);
       }
-      others.push(found);
+      others.push(other);
     }
   } catch {
     console.error("[data-copilot] extra dataset lookup failed");
@@ -164,17 +166,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   // Everything below can fail after usage was consumed: give it back in that case.
   try {
     // The model only sees a small sample. The full table is read later, and only if the answer needs it.
-    const sample = await loadFirstRows(supabase, id, COPILOT_LIMITS.sampleRows);
-    const otherSheets: OtherSheetInput[] = await Promise.all(
-      others.map(async (other) => ({
-        id: other.id,
-        name: other.name,
-        columns: other.columns,
-        rowCount: other.rowCount,
-        sampleRows: (await loadFirstRows(supabase, other.id, COPILOT_LIMITS.otherSampleRows)).map((row) => row.data),
-        ...(siblingIds.includes(other.id) ? { sameWorkbook: true } : {}),
-      })),
-    );
+    // The open sheet's sample and the other sheets' samples are read at the same time.
+    const loadOther = async (other: DatasetSummary): Promise<OtherSheetInput> => ({
+      id: other.id,
+      name: other.name,
+      columns: other.columns,
+      rowCount: other.rowCount,
+      sampleRows: (await loadFirstRows(supabase, other.id, COPILOT_LIMITS.otherSampleRows)).map((row) => row.data),
+      ...(siblingIds.includes(other.id) ? { sameWorkbook: true } : {}),
+    });
+    const [sample, otherSheets] = await Promise.all([
+      loadFirstRows(supabase, id, COPILOT_LIMITS.sampleRows),
+      Promise.all(others.map(loadOther)),
+    ]);
     const system = buildDataSystemPrompt({
       datasetName: dataset.name,
       columns: dataset.columns,

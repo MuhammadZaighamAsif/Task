@@ -7,6 +7,7 @@ import type {
   DataRow,
   DatasetSummary,
   HealthReport,
+  QueryResult,
   RowData,
   Where,
 } from "@/lib/data/types";
@@ -218,6 +219,19 @@ export async function runHealthCheck(id: string): Promise<HealthReport> {
   return (await request<{ report: HealthReport }>(`${base(id)}/health`, { method: "POST" })).report;
 }
 
-export function exportUrl(id: string, format: "xlsx" | "csv"): string {
+export function exportUrl(id: string, format: "xlsx" | "csv" | "pdf"): string {
   return `${base(id)}/export?format=${format}`;
+}
+
+/** One suggested chart: the numbers are computed by the server from the real rows. */
+export type ChartCardData = { id: string; title: string; reason: string; source: "ai" | "auto"; result: Extract<QueryResult, { kind: "groups" }> };
+
+export type ChartSuggestions = { charts: ChartCardData[]; ai: boolean; note: string | null };
+
+/**
+ * Ask for the charts that suit this sheet. "auto" is instant and free (picked by code); "full" adds the AI's picks
+ * and uses one AI message.
+ */
+export async function fetchChartSuggestions(id: string, mode: "auto" | "full" = "full"): Promise<ChartSuggestions> {
+  return request<ChartSuggestions>(`${base(id)}/charts${mode === "auto" ? "?mode=auto" : ""}`, { method: "POST" });
 }

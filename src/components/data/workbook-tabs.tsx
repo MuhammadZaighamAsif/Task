@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
@@ -13,6 +13,7 @@ import type { ColumnType, WorkbookTab } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
 import { ApiError, addTab, errorMessage } from "./api";
 import { BlankSheetDialog } from "./blank-sheet-dialog";
+import { ADD_TAB_EVENT } from "./events";
 import { carryFullscreen, inFullscreen } from "./fullscreen-carry";
 import { DeleteTabDialog, RenameTabDialog, type TabTarget } from "./tab-dialogs";
 
@@ -40,6 +41,13 @@ export function WorkbookTabs({ tabs, current }: { tabs: readonly WorkbookTab[]; 
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<TabTarget | null>(null);
   const [deleting, setDeleting] = useState<TabTarget | null>(null);
+
+  // The Add menu above the table asks for this dialog too.
+  useEffect(() => {
+    const open = () => setAdding(true);
+    window.addEventListener(ADD_TAB_EVENT, open);
+    return () => window.removeEventListener(ADD_TAB_EVENT, open);
+  }, []);
 
   const isWorkbook = tabs.length >= 2;
   const shown: readonly WorkbookTab[] = isWorkbook ? tabs : [{ id: current.id, slug: current.slug, label: current.name, rowCount: current.rowCount }];

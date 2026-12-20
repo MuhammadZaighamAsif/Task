@@ -92,6 +92,19 @@ describe("evaluateWhere", () => {
   });
 });
 
+describe("runQuery keeps the filters it used", () => {
+  const unpaid: Where = { filters: [{ column: "status", op: "eq", value: "Unpaid" }], match: "all" };
+  it("returns them on rows, values and groups so the table can show the same rows", () => {
+    const expected = { filters: [{ column: "status", op: "eq", value: "Unpaid" }], match: "all" };
+    expect(runQuery(rows, columns, { ...unpaid })).toMatchObject({ kind: "rows", where: expected });
+    expect(runQuery(rows, columns, { ...unpaid, aggregate: { fn: "count" } })).toMatchObject({ kind: "value", where: expected });
+    expect(runQuery(rows, columns, { ...unpaid, aggregate: { fn: "count", groupBy: "status" } })).toMatchObject({ kind: "groups", where: expected });
+  });
+  it("leaves it out when every row was used", () => {
+    expect(runQuery(rows, columns, { filters: [], match: "all" })).not.toHaveProperty("where");
+  });
+});
+
 describe("runQuery", () => {
   it("filters, sorts (empty values last), limits and reports the full total", () => {
     const r = runQuery(rows, columns, { ...where([]), sort: { column: "amount", direction: "desc" }, limit: 2 });

@@ -47,3 +47,45 @@ export function resultToText(result: QueryResult): string {
       return result.rows.length === 0 ? result.label : `${result.label}\n${rowsTable(result.columns, result.rows)}`;
   }
 }
+
+/** One CSV field. Quoted when needed, and a leading = + - @ is defused so Excel never runs it as a formula. */
+function csvField(value: string | number | boolean | null | undefined): string {
+  if (value === null || value === undefined) return "";
+  let text = String(value);
+  if (typeof value === "string" && (/^[=@\t\r]/.test(text) || (/^[+-]/.test(text) && !/^[+-]?[\d\s().-]+$/.test(text)))) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+const csvLine = (fields: readonly (string | number | boolean | null | undefined)[]) => fields.map(csvField).join(",");
+
+/**
+ * An answer as a CSV file, or null for answers that are a single number. Values are the raw ones
+ * (numbers stay numbers, dates stay ISO), not the display text, so the file is usable in a spreadsheet.
+ */
+export function resultToCsv(result: QueryResult): string | null {
+  const bom = "\uFEFF";
+  switch (result.kind) {
+    case "value":
+      return null;
+    case "groups": {
+      if (result.groups.length === 0) return null;
+      const header = [result.groupColumn?.label ?? "Group", result.fn === "count" ? "Rows" : (result.valueColumn?.label ?? "Value")];
+      return bom + [csvLine(header), ...result.groups.map((g) => csvLine([formatGroupKey(result, g.key), g.value]))].join("\r\n");
+    }
+    case "rows":
+    case "compare": {
+      if (result.kind === "compare" && result.mode === "only_in_other") {
+        return result.values.length === 0 ? null : bom + [csvLine(["Value"]), ...result.values.map((v) => csvLine([v]))].join("\r\n");
+      }
+      if (result.rows.length === 0) return null;
+      const lines = result.rows.map((row) => csvLine(result.columns.map((c) => row.data[c.key] as string | number | boolean | null | undefined)));
+      return bom + [csvLine(result.columns.map((c) => c.label)), ...lines].join("\r\n");
+    }
+  }
+}
+
+/** A filename for a downloaded answer: the question's label, trimmed to something safe. */
+export function resultFilename(label: string, now: Date = new Date()): string {
+  const base = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "answer";
+  return `${base}-${now.toISOString().slice(0, 10)}.csv`;
+}

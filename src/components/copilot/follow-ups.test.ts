@@ -20,6 +20,14 @@ describe("buildFollowUps", () => {
     expect(chips.every((c) => c.send)).toBe(true);
   });
 
+  it("leaves out the rows chip when the table's button can show those rows", () => {
+    const where = { filters: [{ column: "status", op: "eq" as const, value: "Unpaid" }], match: "all" as const };
+    const result: QueryResult = { kind: "value", label: "Total Amount where Status is Unpaid", value: 100, matched: 4, outOf: 20, where };
+    expect(buildFollowUps({ result }, columns).map((c) => c.label)).toEqual(["Break this down by Customer"]);
+    const oneOf: QueryResult = { ...result, where: { filters: [{ column: "status", op: "in", value: ["Unpaid", "Overdue"] }], match: "all" } };
+    expect(buildFollowUps({ result: oneOf }, columns).map((c) => c.label)).toContain("Show the rows behind this");
+  });
+
   it("never splits by a column the question already used", () => {
     const result: QueryResult = { kind: "value", label: "Number of rows where Status is Unpaid", value: 3 };
     const labels = buildFollowUps({ result }, columns).map((c) => c.text);

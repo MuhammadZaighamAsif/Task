@@ -20,3 +20,16 @@ export function isAdminEmail(email: string | null | undefined, admins: readonly 
   if (!email) return false;
   return admins.includes(email.trim().toLowerCase());
 }
+
+/**
+ * The plan someone gets: what they have paid for, except that an admin always has every Pro feature.
+ * The admin is the person running the product, so they should never hit a limit or a paywall while testing it.
+ */
+export function effectivePlan(
+  storedPlan: "free" | "pro",
+  email: string | null | undefined,
+  admins: readonly string[],
+  isGuest: boolean,
+): "free" | "pro" {
+  return !isGuest && isAdminEmail(email, admins) ? "pro" : storedPlan;
+}

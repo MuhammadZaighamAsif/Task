@@ -212,9 +212,9 @@ describe("query replies", () => {
   };
 
   it("describes results using only computed numbers", () => {
-    expect(describeQueryResult(rows)).toBe("Found 12 rows. Showing the first 10.");
-    expect(describeQueryResult({ ...rows, total: 1, rows: makeRows(1) })).toBe("Found 1 row.");
-    expect(describeQueryResult({ ...rows, total: 0, rows: [] })).toBe("No rows match that.");
+    expect(describeQueryResult(rows)).toBe("12 rows. First 10 shown.");
+    expect(describeQueryResult({ ...rows, total: 1, rows: makeRows(1) })).toBe("1 row.");
+    expect(describeQueryResult({ ...rows, total: 0, rows: [] })).toBe("No rows match.");
     expect(describeQueryResult(value)).toBe("Total of Amount: **12,345.68**");
     expect(describeQueryResult({ kind: "value", label: "Average", value: null })).toContain("nothing to calculate");
     expect(describeQueryResult(groups)).toBe("Count by Status: Paid 20, Unpaid 15, (empty) 2.");
@@ -229,9 +229,9 @@ describe("query replies", () => {
     expect(describeQueryResult(many)).toContain("and 3 more groups");
   });
 
-  it("fills placeholders from the result", () => {
-    expect(renderQueryReply("There are {total} unpaid invoices.", rows)).toBe("There are 12 unpaid invoices.");
-    expect(renderQueryReply("The total is {value}.", value)).toBe("The total is 12,345.68.");
+  it("writes the reply in code, with no lead-in or closing, whatever the model wrote", () => {
+    expect(renderQueryReply("There are {total} unpaid invoices.", rows)).toBe("12 rows. First 10 shown.");
+    expect(renderQueryReply("Sure! The total is {value}. Let me know if you need more.", value)).toBe("Total of Amount: **12,345.68**");
   });
 
   it("ignores model text that contains its own digits", () => {
@@ -252,9 +252,9 @@ describe("query replies", () => {
 
   it("does not repeat the row count when exactly one row is shown in full", () => {
     const one = { ...rows, total: 1, rows: makeRows(1) };
-    expect(renderQueryReply("", one)).toBe("Found 1 row.");
-    expect(renderQueryReply("Here is the row for that customer. Found {total} row.", one)).toBe("Here is the row for that customer.");
-    expect(renderQueryReply("There are {total} unpaid invoices.", { ...one, total: 12, rows: makeRows(12) })).toBe("There are 12 unpaid invoices.");
+    expect(renderQueryReply("", one)).toBe("1 row.");
+    expect(renderQueryReply("Here is the row for that customer. Found {total} row.", one)).toBe("1 row.");
+    expect(renderQueryReply("There are {total} unpaid invoices.", { ...one, total: 12, rows: makeRows(12) })).toBe("12 rows.");
   });
 });
 
@@ -282,14 +282,12 @@ describe("buildActionReply", () => {
     truncated: false,
   });
 
-  it("uses the engine summary and asks for confirmation", () => {
-    expect(buildActionReply(preview(12, 'Update 12 rows: set Status to "Overdue".'))).toBe(
-      'Update 12 rows: set Status to "Overdue". Review the changes below. Nothing changes until you confirm.',
-    );
+  it("is just the engine summary, with no boilerplate around it", () => {
+    expect(buildActionReply(preview(12, 'Update 12 rows: set Status to "Overdue".'))).toBe('Update 12 rows: set Status to "Overdue".');
   });
 
   it("says so when nothing matches", () => {
-    expect(buildActionReply(preview(0, "Delete 0 rows"))).toBe("No rows match that, so nothing would change.");
+    expect(buildActionReply(preview(0, "Delete 0 rows"))).toBe("No rows match, so nothing would change.");
   });
 });
 
@@ -491,21 +489,21 @@ describe("buildMultiReply", () => {
   const preview = { plan: { kind: "update" }, summary: "Update 1 row: set Status to Paid", affected: 1, changes: [], truncated: false } as unknown as ActionPreview;
 
   it("leads with the number of answers", () => {
-    expect(buildMultiReply({ answered: 3, preview: null, dropped: 0, moreChanges: false })).toBe("Here are your 3 answers.");
-    expect(buildMultiReply({ answered: 1, preview: null, dropped: 0, moreChanges: false })).toBe("Here is your answer.");
+    expect(buildMultiReply({ answered: 3, preview: null, dropped: 0, moreChanges: false })).toBe("3 answers.");
+    expect(buildMultiReply({ answered: 1, preview: null, dropped: 0, moreChanges: false })).toBe("1 answer.");
   });
 
   it("adds the change review and says the answers predate it", () => {
     const text = buildMultiReply({ answered: 2, preview, dropped: 0, moreChanges: false });
-    expect(text).toContain("Here are your 2 answers.");
+    expect(text).toContain("2 answers.");
     expect(text).toContain("before the change");
-    expect(text).toContain("Nothing changes until you confirm");
+    expect(text).toContain("Update 1 row: set Status to Paid.");
   });
 
   it("tells the user plainly what was left for later", () => {
     const text = buildMultiReply({ answered: 3, preview, dropped: 2, moreChanges: true });
-    expect(text).toContain("left out the last 2. Ask them next.");
-    expect(text).toContain("one change per message");
+    expect(text).toContain("Left out the last 2. Ask them next.");
+    expect(text).toContain("One change per message");
     expect(buildMultiReply({ answered: 3, preview: null, dropped: 1, moreChanges: false })).toContain("last one. Ask it next.");
   });
 
@@ -607,7 +605,7 @@ describe("claims the model could slip into a reply", () => {
   it("drops a model sentence that has no placeholder or that spells out a number", () => {
     expect(renderQueryReply("Your biggest debtor is Acme Ltd and they must pay.", value)).toBe(describeQueryResult(value));
     expect(renderQueryReply("That is about three hundred fifty.", value)).toBe(describeQueryResult(value));
-    expect(renderQueryReply("You are owed {value} in total.", value)).toBe("You are owed 350.5 in total.");
+    expect(renderQueryReply("You are owed {value} in total.", value)).toBe(describeQueryResult(value));
   });
 
   it("adds a sentence, written in code, about rows left out of a sum", () => {
@@ -732,10 +730,10 @@ describe("describeQueryResult with filters", () => {
   const rows = { kind: "rows" as const, total: 3, rows: makeRows(3), columns: [], scope: "Status is Unpaid" };
 
   it("says which filters matched the rows", () => {
-    expect(describeQueryResult(rows)).toBe("Found 3 rows where Status is Unpaid.");
+    expect(describeQueryResult(rows)).toBe("3 rows where Status is Unpaid.");
   });
 
   it("is unchanged when every row was considered", () => {
-    expect(describeQueryResult({ ...rows, scope: undefined })).toBe("Found 3 rows.");
+    expect(describeQueryResult({ ...rows, scope: undefined })).toBe("3 rows.");
   });
 });

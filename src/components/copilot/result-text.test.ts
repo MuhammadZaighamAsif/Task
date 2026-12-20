@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Column, DataRow, QueryResult } from "@/lib/data/types";
-import { formatValueResult, resultToText } from "./result-text";
+import { formatValueResult, resultFilename, resultToCsv, resultToText } from "./result-text";
 
 const columns: Column[] = [
   { key: "name", label: "Name", type: "text" },
@@ -36,5 +36,41 @@ describe("resultToText", () => {
 
   it("says so when nothing matched", () => {
     expect(resultToText({ kind: "rows", total: 0, columns, rows: [] })).toBe("No rows match.");
+  });
+});
+
+describe("resultToCsv", () => {
+  it("writes raw values under the column labels, quoting commas and quotes", () => {
+    const result: QueryResult = { kind: "rows", total: 2, columns, rows: [row("1", 'Ada, "the" Countess', 10), row("2", "Bo", 5.5)] };
+    expect(resultToCsv(result)).toBe('\uFEFFName,Amount\r\n"Ada, ""the"" Countess",10\r\nBo,5.5');
+  });
+
+  it("defuses text that a spreadsheet would run as a formula", () => {
+    const result: QueryResult = { kind: "rows", total: 1, columns, rows: [row("1", "=HYPERLINK(\"http://x\")", 1)] };
+    expect(resultToCsv(result)).toContain("'=HYPERLINK");
+  });
+
+  it("writes a grouped answer as two columns", () => {
+    const result: QueryResult = {
+      kind: "groups",
+      label: "Rows by Status",
+      groups: [
+        { key: "Paid", value: 3 },
+        { key: "Unpaid", value: 2 },
+      ],
+      fn: "count",
+      groupColumn: { label: "Status", type: "text" },
+    };
+    expect(resultToCsv(result)).toBe("\uFEFFStatus,Rows\r\nPaid,3\r\nUnpaid,2");
+  });
+
+  it("offers nothing for a single number or an empty answer", () => {
+    expect(resultToCsv({ kind: "value", label: "Total", value: 5 })).toBeNull();
+    expect(resultToCsv({ kind: "rows", total: 0, columns, rows: [] })).toBeNull();
+  });
+
+  it("makes a safe filename from the question", () => {
+    expect(resultFilename("Total Amount where Status is Overdue!", new Date("2026-03-04T10:00:00Z"))).toBe("total-amount-where-status-is-overdue-2026-03-04.csv");
+    expect(resultFilename("???", new Date("2026-03-04T10:00:00Z"))).toBe("answer-2026-03-04.csv");
   });
 });

@@ -1,4 +1,4 @@
-import type { CellValue, Column, ColumnType, Filter, FilterOp, Where } from "@/lib/data/types";
+import type { CellValue, Column, ColumnType, Filter, FilterOp, ResultWhere, Where } from "@/lib/data/types";
 import { parseInput } from "./format";
 
 const TEXT_OPS: readonly FilterOp[] = ["contains", "not_contains", "eq", "neq", "is_empty", "not_empty"];
@@ -116,4 +116,33 @@ let counter = 0;
 export function newChipId(): string {
   counter += 1;
   return `f${Date.now().toString(36)}${counter}`;
+}
+
+/** The text a chip holds for a filter value (what the person would have typed). */
+function chipText(value: CellValue): string {
+  return typeof value === "boolean" ? (value ? "true" : "false") : String(value);
+}
+
+/** An API filter as a chip the table can show, or null when the table's filter builder cannot express it. */
+export function filterToChip(filter: Filter, columns: readonly Column[]): FilterChip | null {
+  const column = columns.find((c) => c.key === filter.column);
+  if (!column || !operatorsFor(column.type).includes(filter.op)) return null;
+  if (!opNeedsValue(filter.op)) return { id: newChipId(), column: column.key, op: filter.op, value: "" };
+  const value = filter.value;
+  if (value === undefined || value === null || Array.isArray(value)) return null;
+  const chip: FilterChip = { id: newChipId(), column: column.key, op: filter.op, value: chipText(value) };
+  // Only offer it when the table would read the chip back as the same filter.
+  const back = chipToFilter(chip, columns);
+  return back && back.op === filter.op && String(back.value) === String(value) ? chip : null;
+}
+
+/** The chips for an answer's filters, or null when any filter cannot be shown in the table (then no button is offered). */
+export function whereToChips(where: ResultWhere, columns: readonly Column[]): FilterChip[] | null {
+  const chips: FilterChip[] = [];
+  for (const filter of where.filters) {
+    const chip = filterToChip(filter, columns);
+    if (!chip) return null;
+    chips.push(chip);
+  }
+  return chips.length > 0 ? chips : null;
 }

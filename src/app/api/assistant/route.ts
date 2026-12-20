@@ -57,6 +57,8 @@ export async function POST(request: Request) {
     temperature: 0.7,
     maxOutputTokens: 1500,
     timeoutMs: 30_000,
+    // A plain chat reply gains nothing from long thinking, and skipping it is several times faster.
+    thinkingBudget: 0,
   });
 
   if (!result.ok) {

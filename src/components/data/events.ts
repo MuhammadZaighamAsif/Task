@@ -1,8 +1,11 @@
 import {
   COPILOT_OPEN_EVENT,
   DATASET_CHANGED_EVENT,
+  TABLE_FILTER_EVENT,
   type CopilotOpenDetail,
   type DatasetChangedDetail,
+  type ResultWhere,
+  type TableFilterDetail,
 } from "@/lib/data/types";
 
 /** Tell every open view (table, history, copilot) that a dataset's data changed. */
@@ -23,4 +26,15 @@ export function onDatasetChanged(datasetId: string, handler: (scope: DatasetChan
   }
   window.addEventListener(DATASET_CHANGED_EVENT, listener);
   return () => window.removeEventListener(DATASET_CHANGED_EVENT, listener);
+}
+
+/** Filter the open table to the rows an answer was worked out from. */
+export function showRowsInTable(datasetId: string, where: ResultWhere): void {
+  window.dispatchEvent(new CustomEvent<TableFilterDetail>(TABLE_FILTER_EVENT, { detail: { datasetId, where } }));
+}
+
+/** Ask the tab strip to open its "Add a tab" dialog (used by the Add menu). */
+export const ADD_TAB_EVENT = "workbook:add-tab";
+export function requestAddTab(): void {
+  window.dispatchEvent(new Event(ADD_TAB_EVENT));
 }
