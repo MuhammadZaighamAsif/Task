@@ -7,10 +7,12 @@ import type {
   DataRow,
   DatasetSummary,
   HealthReport,
+  QueryPlan,
   QueryResult,
   RowData,
   Where,
 } from "@/lib/data/types";
+import type { ChartKind } from "@/components/copilot/chart-data";
 import type { SheetSummary } from "@/lib/data/parse";
 import { LIMIT_REACHED, type LimitReachedBody } from "@/lib/plans";
 
@@ -224,7 +226,15 @@ export function exportUrl(id: string, format: "xlsx" | "csv" | "pdf"): string {
 }
 
 /** One suggested chart: the numbers are computed by the server from the real rows. */
-export type ChartCardData = { id: string; title: string; reason: string; source: "ai" | "auto"; result: Extract<QueryResult, { kind: "groups" }> };
+export type ChartCardData = {
+  id: string;
+  title: string;
+  reason: string;
+  source: "ai" | "auto";
+  /** The checked question behind the chart; sent back to pin it. */
+  plan: QueryPlan;
+  result: Extract<QueryResult, { kind: "groups" }>;
+};
 
 export type ChartSuggestions = { charts: ChartCardData[]; ai: boolean; note: string | null };
 
@@ -250,4 +260,38 @@ export function enableShare(id: string): Promise<ShareStatus> {
 
 export function disableShare(id: string): Promise<ShareStatus> {
   return request<ShareStatus>(`${base(id)}/share`, { method: "DELETE" });
+}
+
+/* ----------------------------- Pinned charts ----------------------------- */
+
+export type PinnedChartData = {
+  id: string;
+  title: string;
+  plan: QueryPlan;
+  kind: ChartKind | null;
+  /** Null when the chart can no longer be drawn (a column it used was removed). */
+  result: Extract<QueryResult, { kind: "groups" }> | null;
+};
+
+export async function fetchPins(id: string): Promise<PinnedChartData[]> {
+  const body = await request<{ pins: PinnedChartData[] }>(`${base(id)}/pins`, { cache: "no-store" });
+  return body.pins;
+}
+
+/** What is pinned, without counting the numbers (cheap): used to mark charts as already pinned. */
+export async function fetchPinnedPlans(id: string): Promise<PinnedChartData[]> {
+  const body = await request<{ pins: PinnedChartData[] }>(`${base(id)}/pins?plans=1`, { cache: "no-store" });
+  return body.pins;
+}
+
+export async function pinChart(id: string, input: { title: string; plan: QueryPlan; kind?: ChartKind | null }): Promise<void> {
+  await request<unknown>(`${base(id)}/pins`, jsonInit("POST", input));
+}
+
+export async function unpinChart(id: string, pinId: string): Promise<void> {
+  await request<unknown>(`${base(id)}/pins/${encodeURIComponent(pinId)}`, { method: "DELETE" });
+}
+
+export async function setPinnedKind(id: string, pinId: string, kind: ChartKind | null): Promise<void> {
+  await request<unknown>(`${base(id)}/pins/${encodeURIComponent(pinId)}`, jsonInit("PATCH", { kind }));
 }

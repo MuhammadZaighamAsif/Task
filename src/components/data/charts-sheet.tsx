@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, BarChart3, Download, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { AlertCircle, BarChart3, Download, Loader2, Pin, PinOff, RefreshCw, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { downloadCsv, GroupsTable, Switchable } from "@/components/copilot/result-view";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { fetchChartSuggestions, errorMessage, type ChartCardData, type ChartSuggestions } from "./api";
-import { onDatasetChanged, openCopilot } from "./events";
+import { planKey } from "@/lib/data/pins";
+import { fetchChartSuggestions, fetchPinnedPlans, errorMessage, pinChart, unpinChart, type ChartCardData, type ChartSuggestions } from "./api";
+import { notifyPinsChanged, onDatasetChanged, onPinsChanged, openCopilot } from "./events";
 
 type State =
   | { status: "idle" }
@@ -23,6 +25,37 @@ export function ChartsSheet({ datasetId, open, onOpenChange }: { datasetId: stri
   const [state, setState] = useState<State>({ status: "idle" });
   const requested = useRef(0);
   const started = useRef(false);
+  /** The pinned charts of this sheet, keyed by their question, so a card can show Pin or Pinned. */
+  const [pinned, setPinned] = useState<Map<string, string>>(new Map());
+
+  const loadPinned = useCallback(async () => {
+    try {
+      const pins = await fetchPinnedPlans(datasetId);
+      setPinned(new Map(pins.map((pin) => [planKey(pin.plan), pin.id])));
+    } catch {
+      // Pinning is a bonus; the charts still work without knowing what is pinned.
+    }
+  }, [datasetId]);
+
+  useEffect(() => {
+    if (!open) return;
+    void loadPinned();
+    return onPinsChanged(datasetId, () => void loadPinned());
+  }, [open, datasetId, loadPinned]);
+
+  async function togglePin(chart: ChartCardData) {
+    const key = planKey(chart.plan);
+    const existing = pinned.get(key);
+    try {
+      if (existing) await unpinChart(datasetId, existing);
+      else await pinChart(datasetId, { title: chart.title, plan: chart.plan });
+      toast.success(existing ? "Chart unpinned" : "Pinned to this sheet");
+      notifyPinsChanged(datasetId);
+      await loadPinned();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
 
   /**
    * Shows the charts code picked straight away (instant, free), then swaps in the full set once the AI's picks
@@ -115,7 +148,7 @@ export function ChartsSheet({ datasetId, open, onOpenChange }: { datasetId: stri
               ) : null}
               {state.data.note ? <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{state.data.note}</p> : null}
               {state.data.charts.map((chart) => (
-                <ChartCard key={chart.id} chart={chart} />
+                <ChartCard key={chart.id} chart={chart} pinned={pinned.has(planKey(chart.plan))} onTogglePin={() => void togglePin(chart)} />
               ))}
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button
@@ -153,7 +186,7 @@ function Loading() {
   );
 }
 
-function ChartCard({ chart }: { chart: ChartCardData }) {
+function ChartCard({ chart, pinned, onTogglePin }: { chart: ChartCardData; pinned: boolean; onTogglePin: () => void }) {
   return (
     <article className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 shadow-xs">
       <header className="flex items-start justify-between gap-2">
@@ -174,7 +207,11 @@ function ChartCard({ chart }: { chart: ChartCardData }) {
         </span>
       </header>
       <Switchable result={chart.result} defaultView="chart" table={<GroupsTable result={chart.result} />} />
-      <div>
+      <div className="flex flex-wrap items-center gap-1">
+        <Button type="button" variant={pinned ? "secondary" : "outline"} size="sm" className="h-9 gap-1.5 px-2.5" onClick={onTogglePin} aria-pressed={pinned}>
+          {pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+          {pinned ? "Unpin from sheet" : "Pin to sheet"}
+        </Button>
         <Button type="button" variant="ghost" size="sm" className="h-9 gap-1.5 px-2 text-muted-foreground" onClick={() => downloadCsv(chart.result)}>
           <Download aria-hidden="true" />
           Download CSV

@@ -251,17 +251,35 @@ function ChartPanel({
 }
 
 /** A result that can be a chart: the same numbers as a table or as a chart, one tap apart, and expandable. */
-export function Switchable({ result, defaultView, table }: { result: QueryResult; defaultView: View; table: ReactNode }) {
+export function Switchable({
+  result,
+  defaultView,
+  table,
+  initialKind = null,
+  onKindChange,
+}: {
+  result: QueryResult;
+  defaultView: View;
+  table: ReactNode;
+  /** The chart type to start with (a pinned chart remembers it). */
+  initialKind?: ChartKind | null;
+  /** Called when the person picks a chart type. */
+  onKindChange?: (kind: ChartKind) => void;
+}) {
   const chart = buildChart(result);
   const [view, setView] = useState<View>(defaultView);
-  const [kind, setKind] = useState<ChartKind | null>(null);
+  const [kind, setKind] = useState<ChartKind | null>(initialKind);
   const [expanded, setExpanded] = useState(false);
   if (!chart) return <>{table}</>;
 
   const kinds = availableKinds(chart);
   // The person's pick if it still suits this data, else the chart's own best.
   const chosen = kind && kinds.includes(kind) ? kind : chart.kind;
-  const shared = { chart, kinds, kind: chosen, onKind: setKind, view, onView: setView, table };
+  const pick = (next: ChartKind) => {
+    setKind(next);
+    onKindChange?.(next);
+  };
+  const shared = { chart, kinds, kind: chosen, onKind: pick, view, onView: setView, table };
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background px-3 py-2.5">
       <ChartPanel {...shared} size="small" onExpand={() => setExpanded(true)} />

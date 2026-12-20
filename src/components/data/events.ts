@@ -38,3 +38,17 @@ export const ADD_TAB_EVENT = "workbook:add-tab";
 export function requestAddTab(): void {
   window.dispatchEvent(new Event(ADD_TAB_EVENT));
 }
+
+/** The pinned charts of a dataset changed (one was pinned or unpinned): the strip on the sheet reloads. */
+export const PINS_CHANGED_EVENT = "dataset:pins-changed";
+export function notifyPinsChanged(datasetId: string): void {
+  window.dispatchEvent(new CustomEvent<{ datasetId: string }>(PINS_CHANGED_EVENT, { detail: { datasetId } }));
+}
+export function onPinsChanged(datasetId: string, handler: () => void): () => void {
+  function listener(event: Event) {
+    const detail = (event as CustomEvent<{ datasetId: string } | undefined>).detail;
+    if (!detail || detail.datasetId === datasetId) handler();
+  }
+  window.addEventListener(PINS_CHANGED_EVENT, listener);
+  return () => window.removeEventListener(PINS_CHANGED_EVENT, listener);
+}

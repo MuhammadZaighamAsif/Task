@@ -80,6 +80,7 @@ import { DeleteColumnDialog } from "./delete-column-dialog";
 import { carriedFullscreen, clearCarriedFullscreen } from "./fullscreen-carry";
 import { WorkbookTabs } from "./workbook-tabs";
 import { ChartsSheet } from "./charts-sheet";
+import { PinnedCharts } from "./pinned-charts";
 import { ShareDialog } from "./share-dialog";
 import { ColumnDialog, NEW_COLUMN, type ColumnDialogState, type ColumnSave } from "./column-dialog";
 import { DataTable } from "./data-table";
@@ -839,6 +840,8 @@ export function DatasetManager({
       )}
 
       <WorkbookTabs tabs={tabs} current={{ id, slug: dataset.slug, name: dataset.name, rowCount: dataset.rowCount }} />
+
+      {fullscreen ? null : <PinnedCharts datasetId={id} />}
 
       <FilterChips columns={columns} chips={table.chips} match={table.match} onRemove={table.removeChip} onClear={table.clearFilters} />
 
