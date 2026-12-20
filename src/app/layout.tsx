@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { siteConfig } from "@/config/site";
 import { plausibleDomain } from "@/lib/analytics";
+import { siteUrl } from "@/lib/seo";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -19,18 +20,37 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // Makes every relative URL in metadata (canonicals, share images) absolute.
+  metadataBase: new URL(siteUrl()),
   title: {
     default: `${siteConfig.name}: ${siteConfig.tagline}`,
     template: `%s · ${siteConfig.name}`,
   },
   description: siteConfig.description,
   applicationName: siteConfig.name,
+  keywords: [
+    "spreadsheet AI assistant",
+    "ask questions about Excel",
+    "Excel data cleanup",
+    "CSV data health check",
+    "spreadsheet duplicates and typos",
+    "Google Sheets import",
+  ],
+  category: "business",
+  formatDetection: { telephone: false, email: false, address: false },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
+  },
   openGraph: {
     type: "website",
     siteName: siteConfig.name,
     title: siteConfig.name,
     description: siteConfig.description,
+    locale: "en_US",
   },
+  twitter: { card: "summary_large_image", title: siteConfig.name, description: siteConfig.description },
 };
 
 export const viewport: Viewport = {

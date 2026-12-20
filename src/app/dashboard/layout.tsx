@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -16,7 +17,11 @@ import { SIDEBAR_INIT_SCRIPT } from "@/components/dashboard/sidebar-styles";
 import { listDatasets } from "@/components/data/server";
 import { siteConfig } from "@/config/site";
 import { getProfile, getUsageToday, getViewer } from "@/lib/entitlements";
+import { NO_INDEX } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
+
+// The signed-in app is private: keep every page of it out of search results.
+export const metadata: Metadata = { robots: NO_INDEX };
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const viewer = await getViewer();

@@ -74,19 +74,20 @@ export default async function DashboardPage() {
             >
               {spreadsheets.total > 0 ? "Open my spreadsheets" : primaryAction.label}
             </Link>
-            <Link
-              href={profile.plan === "pro" ? "/dashboard/billing" : "/pricing"}
-              className={cn(buttonVariants({ variant: "outline", size: "lg" }), actionButton, "bg-card")}
-            >
-              {profile.plan === "pro" ? "Billing" : "Upgrade to Pro"}
-            </Link>
+            {/* Free accounts get one upgrade offer, the banner lower down: not a button here as well. */}
+            {profile.plan === "pro" ? (
+              <Link href="/dashboard/billing" className={cn(buttonVariants({ variant: "outline", size: "lg" }), actionButton, "bg-card")}>
+                Billing
+              </Link>
+            ) : null}
           </>
         }
       />
 
       {hasUsage ? null : <WelcomeCard />}
 
-      <QuickActions />
+      {/* With sheets, they come first and the quick-start cards step aside (the header has "New spreadsheet"). */}
+      {spreadsheets.total > 0 ? null : <QuickActions />}
 
       <YourSpreadsheets
         datasets={spreadsheets.datasets}

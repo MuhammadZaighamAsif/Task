@@ -157,7 +157,7 @@ function UserBubble({ children, className }: { children: string; className?: str
 
 function Assistant() {
   return (
-    <div className="flex h-full flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-lg shadow-foreground/10 sm:p-4">
+    <div className="flex h-full flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-float sm:p-4">
       <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
         <span className="grid size-6 place-items-center rounded-md bg-primary text-primary-foreground">
           <Sparkles className="size-3.5" aria-hidden="true" />

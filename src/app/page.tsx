@@ -13,8 +13,7 @@ import { UseCases } from "@/components/marketing/use-cases";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { siteConfig } from "@/config/site";
-import { publicEnv } from "@/lib/env";
-import { PRICING } from "@/lib/plans";
+import { faqStructuredData, jsonLdString, siteStructuredData } from "@/lib/seo";
 
 const title = `${siteConfig.name}: ${siteConfig.tagline}`;
 
@@ -30,25 +29,10 @@ export const metadata: Metadata = {
     url: "/",
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title,
     description: siteConfig.description,
   },
-};
-
-/** Structured data for search engines. Deliberately has no ratings or review counts. */
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: siteConfig.name,
-  description: siteConfig.description,
-  url: publicEnv.appUrl,
-  applicationCategory: "BusinessApplication",
-  operatingSystem: "Web",
-  offers: [
-    { "@type": "Offer", name: siteConfig.plans.free.name, price: "0", priceCurrency: "USD" },
-    { "@type": "Offer", name: siteConfig.plans.pro.name, price: String(PRICING.monthly.amount), priceCurrency: "USD" },
-  ],
 };
 
 export default function HomePage() {
@@ -67,10 +51,9 @@ export default function HomePage() {
         <CtaBand />
       </main>
       <SiteFooter />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
-      />
+      {/* Structured data for search engines: the company, site and product (no ratings), plus the FAQ shown on the page. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(siteStructuredData()) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(faqStructuredData(siteConfig.faq)) }} />
       <Suspense fallback={null}>
         <StickyCta />
       </Suspense>

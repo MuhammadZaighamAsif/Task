@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal/legal-page";
 import { siteConfig } from "@/config/site";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Terms of service" };
+export const metadata: Metadata = pageMetadata({
+  title: "Terms of service",
+  description: `The terms for using ${siteConfig.name}, in plain language.`,
+  path: "/terms",
+});
 
 // Plain-language terms. Keep them in step with the privacy policy, and have them reviewed by a lawyer
 // before relying on them commercially.
