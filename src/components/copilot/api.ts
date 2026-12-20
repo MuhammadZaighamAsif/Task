@@ -1,12 +1,9 @@
 import type { CopilotPart } from "@/lib/ai/data-copilot";
 import type { ActionPreview, QueryResult } from "@/lib/data/types";
 import { parseTabChange, type TabChange } from "@/lib/data/workbook";
+import { isRecord } from "@/lib/utils";
 
 /** Defensive guards for what the server returns: the UI never trusts a shape it hasn't checked. */
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function isQueryResult(value: unknown): value is QueryResult {
   if (!isRecord(value)) return false;

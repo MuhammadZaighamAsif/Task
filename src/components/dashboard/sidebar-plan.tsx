@@ -5,27 +5,17 @@ import Link from "next/link";
 import { CreditCard, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { isUsage, type Usage } from "@/components/copilot/api";
 import type { Plan } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import { SidebarLink } from "./sidebar-link";
 import { usageMeter } from "./sidebar-model";
-
-type Usage = { used: number; max: number };
 
 /**
  * Other parts of the app can dispatch this (detail: `{ used, max }`) after an
  * AI message so the meter updates without waiting for a page refresh.
  */
 export const USAGE_CHANGED_EVENT = "usage:changed";
-
-function isUsage(value: unknown): value is Usage {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as Usage).used === "number" &&
-    typeof (value as Usage).max === "number"
-  );
-}
 
 const BAR_COLOR = { ok: "bg-primary", warn: "bg-amber-500", full: "bg-destructive" } as const;
 

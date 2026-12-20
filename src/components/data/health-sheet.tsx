@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 import { FixAllDialog } from "./fix-all-dialog";
 import { collectFixes, fixAllLabel } from "./fix-all-model";
 import { pluralize, relativeTime } from "./format";
-import { clampScore, groupIssues, scoreHeadline, scoreTone, SEVERITY_LABELS } from "./health-model";
+import { groupIssues, scoreHeadline, SEVERITY_LABELS } from "./health-model";
+import { ScoreRing } from "./score-ring";
 
 type Props = {
   plan: Plan;
@@ -215,38 +216,5 @@ function IssueCard({
         </div>
       ) : null}
     </li>
-  );
-}
-
-function ScoreRing({ score }: { score: number }) {
-  const value = clampScore(score);
-  const tone = scoreTone(value);
-  const radius = 26;
-  const circumference = 2 * Math.PI * radius;
-  return (
-    <div
-      role="img"
-      aria-label={`Health score ${value} out of 100`}
-      className={cn(
-        "relative grid size-16 shrink-0 place-items-center",
-        tone === "good" ? "text-primary" : tone === "fair" ? "text-foreground" : "text-destructive",
-      )}
-    >
-      <svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90" aria-hidden="true">
-        <circle cx="32" cy="32" r={radius} fill="none" strokeWidth="6" className="stroke-muted" />
-        <circle
-          cx="32"
-          cy="32"
-          r={radius}
-          fill="none"
-          strokeWidth="6"
-          strokeLinecap="round"
-          stroke="currentColor"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - value / 100)}
-        />
-      </svg>
-      <span className="text-lg font-semibold tabular-nums">{value}</span>
-    </div>
   );
 }

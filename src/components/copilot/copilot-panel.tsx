@@ -7,7 +7,6 @@ import { History, MessageSquarePlus, RotateCcw, TriangleAlert, X, Zap } from "lu
 import { toast } from "sonner";
 import { AssistantAvatar } from "@/components/assistant/message-item";
 import { Composer } from "@/components/assistant/composer";
-import { newId } from "@/components/assistant/storage";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { UsageNudge } from "@/components/paywall/usage-nudge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -31,6 +30,7 @@ import { CopilotMessageItem } from "./message-item";
 import {
   MAX_STORED_MESSAGES,
   loadMessages,
+  newId,
   saveMessages,
   type CopilotMessage,
 } from "./storage";

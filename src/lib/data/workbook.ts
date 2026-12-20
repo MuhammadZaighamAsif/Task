@@ -2,6 +2,7 @@
  * Workbooks: spreadsheets that are tabs of one file. Pure helpers shared by the server (naming, checks)
  * and the pages (grouping the list). No database or React in here.
  */
+import { isRecord } from "@/lib/utils";
 import { COLUMN_TYPES, type ColumnType, type DatasetSummary } from "./types";
 
 /** Most tabs one workbook can have. */
@@ -107,10 +108,6 @@ export type TabChange =
   | { op: "remove"; tabId: string; label: string; rowCount: number; /** Where to go when the open tab is the one removed. */ nextSlug?: string };
 
 const MAX_TAB_COLUMNS = 30;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** The tab the model means: its id, or (if it wrote the name instead) its name, capitals aside. */
 function findTab(tabs: readonly TabInfo[], ref: unknown): TabInfo | null {

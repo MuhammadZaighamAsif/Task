@@ -1,52 +1,16 @@
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Info } from "lucide-react";
-import { clampScore, scoreHeadline, scoreTone } from "@/components/data/health-model";
+import { scoreHeadline } from "@/components/data/health-model";
+import { ScoreRing } from "@/components/data/score-ring";
 import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import type { PublicCategory, PublicHealthResult, PublicIssue } from "@/lib/public-health/summary";
+import { plural } from "@/lib/plural";
 import { cn } from "@/lib/utils";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
-const plural = (n: number, word: string) => `${fmt(n)} ${word}${n === 1 ? "" : "s"}`;
 
 const SEVERITY_LABEL: Record<PublicIssue["severity"], string> = { high: "High priority", medium: "Medium", low: "Minor" };
-
-function ScoreRing({ score }: { score: number }) {
-  const value = clampScore(score);
-  const tone = scoreTone(value);
-  const radius = 44;
-  const circumference = 2 * Math.PI * radius;
-  return (
-    <div
-      role="img"
-      aria-label={`Health score ${value} out of 100`}
-      className={cn(
-        "relative grid size-28 shrink-0 place-items-center",
-        tone === "good" ? "text-primary" : tone === "fair" ? "text-foreground" : "text-destructive",
-      )}
-    >
-      <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden="true">
-        <circle cx="50" cy="50" r={radius} fill="none" strokeWidth="8" className="stroke-muted" />
-        <circle
-          cx="50"
-          cy="50"
-          r={radius}
-          fill="none"
-          strokeWidth="8"
-          strokeLinecap="round"
-          stroke="currentColor"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - value / 100)}
-          className="motion-safe:transition-[stroke-dashoffset] motion-safe:duration-700"
-        />
-      </svg>
-      <span className="flex flex-col items-center leading-none">
-        <span className="text-3xl font-semibold tabular-nums">{value}</span>
-        <span className="mt-1 text-xs text-muted-foreground">out of 100</span>
-      </span>
-    </div>
-  );
-}
 
 function IssueRow({ issue }: { issue: PublicIssue }) {
   return (
@@ -108,7 +72,7 @@ export function HealthResults({ result, onReset }: { result: PublicHealthResult;
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col items-center gap-5 rounded-2xl border border-border bg-card p-5 text-center sm:flex-row sm:p-6 sm:text-left">
-        <ScoreRing score={result.score} />
+        <ScoreRing score={result.score} size="lg" />
         <div className="min-w-0 flex-1 space-y-1.5">
           <h2 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
             {scoreHeadline(result.score, result.issueCount)}

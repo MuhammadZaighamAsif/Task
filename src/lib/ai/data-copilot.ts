@@ -2,6 +2,8 @@ import { siteConfig } from "@/config/site";
 import type { AiErrorKind, AiResult, AiTurn } from "@/lib/ai/gemini";
 import { isSchemaPlan } from "@/lib/data/types";
 import type { TabChange, TabInfo } from "@/lib/data/workbook";
+import { plural } from "@/lib/plural";
+import { isRecord } from "@/lib/utils";
 import type {
   ActionPlan,
   ActionPreview,
@@ -251,10 +253,6 @@ function stripFences(raw: string): string {
   const trimmed = raw.trim();
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
   return fenced ? fenced[1] : trimmed;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function textOf(value: unknown): string {
@@ -529,10 +527,6 @@ function cellText(value: CellValue): string {
   if (typeof value === "number") return formatNumber(value);
   if (typeof value === "boolean") return value ? "Yes" : "No";
   return value;
-}
-
-function plural(count: number, one: string, many: string): string {
-  return `${formatNumber(count)} ${count === 1 ? one : many}`;
 }
 
 /** Cap the rows sent to the browser. `total` still says how many matched. */

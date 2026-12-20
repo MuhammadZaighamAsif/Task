@@ -1,22 +1,8 @@
 "use client";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+import { Kbd } from "@/components/ui/kbd";
 import { SHORTCUT_GROUPS } from "./sheet-shortcuts";
-
-/** A small keyboard key, used in hints and in the shortcuts list. */
-export function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <kbd
-      className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1.5 font-sans text-[0.7rem] font-medium text-muted-foreground",
-        className,
-      )}
-    >
-      {children}
-    </kbd>
-  );
-}
 
 /** Every keyboard shortcut on a sheet, opened with "?" or from the More menu. */
 export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

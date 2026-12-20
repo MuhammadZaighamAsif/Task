@@ -4,6 +4,7 @@
  * Pure (no I/O) so it can be tested. Only the owner's own spreadsheet names and
  * the health check's plain-language messages go in; no row contents.
  */
+import { plural } from "@/lib/plural";
 
 export type DigestIssue = { severity: "high" | "medium" | "low"; message: string; rows: number };
 
@@ -48,10 +49,6 @@ export function spreadsheetUrl(appUrl: string, slug: string): string {
 /** Where the opt-out lives. One tap on the link lands on the switch. */
 export function settingsUrl(appUrl: string): string {
   return `${appUrl}/dashboard/settings#weekly-report`;
-}
-
-function plural(n: number, word: string): string {
-  return `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 }
 
 export function digestSubject(datasets: readonly DigestDataset[]): string {

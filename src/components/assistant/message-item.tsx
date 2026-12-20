@@ -4,8 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { MessageText } from "./message-text";
-import type { ChatMessage } from "./storage";
 
 export function AssistantAvatar() {
   return (
@@ -44,29 +42,5 @@ export function CopyButton({ text }: { text: string }) {
       {copied ? "Copied" : "Copy"}
       <span className="sr-only"> this answer</span>
     </Button>
-  );
-}
-
-export function MessageItem({ message }: { message: ChatMessage }) {
-  if (message.role === "user") {
-    return (
-      <li className="flex justify-end">
-        <div className="max-w-[88%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap text-primary-foreground sm:max-w-[80%]">
-          <span className="sr-only">You: </span>
-          {message.content}
-        </div>
-      </li>
-    );
-  }
-
-  return (
-    <li className="flex items-start gap-3">
-      <AssistantAvatar />
-      <div className="flex min-w-0 max-w-[92%] flex-col items-start gap-1 sm:max-w-[85%]">
-        <span className="sr-only">Assistant: </span>
-        <MessageText text={message.content} />
-        <CopyButton text={message.content} />
-      </div>
-    </li>
   );
 }

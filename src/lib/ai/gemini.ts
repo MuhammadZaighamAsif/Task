@@ -41,9 +41,6 @@ export type AiRequest = {
   timeoutMs: number;
 };
 
-export const GENERATION_TIMEOUT_MS = 45_000;
-export const CHAT_TIMEOUT_MS = 20_000;
-
 const SAFETY_FINISH_REASONS = new Set([
   "SAFETY",
   "PROHIBITED_CONTENT",
