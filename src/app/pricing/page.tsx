@@ -46,8 +46,8 @@ const BILLING_FAQ: { q: string; a: string }[] = [
     a: "Any VAT or sales tax that applies to your location is calculated at payment and shown before you confirm.",
   },
   {
-    q: "Is this a real payment?",
-    a: "Payments run in Stripe test mode. Use card 4242 4242 4242 4242 with any future expiry date and any CVC. No real money moves.",
+    q: "Can I try a payment without being charged?",
+    a: "Checkout currently runs in Stripe test mode, so no real money moves. Use card 4242 4242 4242 4242 with any future expiry date and any CVC.",
   },
 ];
 
@@ -66,7 +66,6 @@ function comparisonRows(): Row[] {
     { label: "Change history", free: "Recent changes", pro: "Full history" },
     { label: "Fix all health-check issues in one step", free: false, pro: true },
     { label: "Weekly data health report by email", free: false, pro: true },
-    { label: "Support", free: "Email", pro: "Priority email" },
   ];
 }
 
@@ -105,7 +104,7 @@ export default function PricingPage() {
             Simple pricing that grows with you
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-base text-pretty text-muted-foreground">
-            Start on the {free.name} plan at no cost. Upgrade to {pro.name} when you need more. Cancel anytime, no contracts.
+            Start on the {free.name} plan at no cost. Move to {pro.name} when you need more spreadsheets, more rows or more AI messages. Cancel anytime, with no contracts.
           </p>
           <PricingTrialNote />
         </section>

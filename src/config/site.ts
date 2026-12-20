@@ -55,15 +55,16 @@ export const siteConfig = {
   ],
 
   faq: [
-    { q: "What files can I upload?", a: "Excel (.xlsx) and CSV files. The first row should contain your column names. The free plan holds one sheet of up to 500 rows; Pro holds up to 100 sheets of 20,000 rows." },
+    { q: "What can I upload?", a: "Excel (.xlsx) and CSV files up to 5 MB, or a Google Sheets link. The first row should hold your column names. A workbook with several sheets opens as tabs. The Free plan holds one spreadsheet of up to 500 rows; Pro holds up to 100 spreadsheets of 20,000 rows each." },
+    { q: "Can I use a Google Sheet?", a: "Yes. Share the sheet as \"anyone with the link can view\", paste the link, and SheetPilot imports one tab per link. It is a one-time copy, not a live sync." },
     { q: "Will the assistant change my data without asking?", a: "No. For any change it shows exactly which rows will change and how, and nothing is saved until you click Confirm. Afterwards you can undo it from the change history." },
     { q: "Can the AI get a number wrong?", a: "The AI does not do the arithmetic. It turns your question into a plan, and our code calculates the result from your rows, so counts and totals match your sheet. It can still misread an unclear question, which is why every answer says what was counted or added up and which columns were used." },
-    { q: "What does the AI see of my data?", a: "Your column names and a small sample of rows, so it understands the formats. It never receives your whole sheet. Processing is done by Google's Gemini models." },
+    { q: "What does the AI see of my data?", a: "Your column names, the row count and up to 15 sample rows, so it understands the formats. It never receives your whole sheet. Processing is done by Google's Gemini models." },
     { q: "Is my data private?", a: "Your sheets are protected by row-level security in the database, so only your account can read them. Payments are handled by Stripe, and we never see your card number." },
-    { q: "How your data is handled", a: "Your sheets and saved assistant conversations stay in your account, and deleting a sheet or your account removes them. The assistant is sent column names, row counts, up to 15 sample rows and your question, processed by Google Gemini; Google's free tier may use content to improve its products. The free health check on /health-check reads your file in memory and discards it. See the privacy policy for details." },
+    { q: "How is my data handled?", a: "Your sheets and saved assistant conversations stay in your account, and deleting a sheet or your account removes them. The assistant is sent column names, row counts, up to 15 sample rows and your question, processed by Google Gemini. Google's free tier may use content to improve its products. The free health check reads your file in memory and discards it. The privacy policy has the details." },
     { q: "Can I get my data back out?", a: "Yes. Export to Excel or CSV at any time." },
-    { q: "What is the health check, and does it cost anything?", a: "It scans a sheet for duplicate rows, missing values and likely typos. The standalone checker needs no sign-up. Signed-in accounts also get health checks inside the app: 3 a day on Free, 50 on Pro." },
-    { q: "Can I cancel Pro?", a: "Any time, from the Billing page. You keep Pro until the end of the period you paid for, then your account moves back to Free." },
+    { q: "What does the health check do, and does it cost anything?", a: "It scans a sheet for duplicate rows, missing values, wrong formats and likely typos. The standalone checker needs no sign-up. Signed-in accounts also get health checks inside the app: 3 a day on Free, 50 on Pro." },
+    { q: "Can I cancel Pro?", a: "Any time, from the Billing page. You keep Pro until the end of the period you paid for, then your account moves back to Free. New accounts can also try Pro free for 7 days without adding a card." },
   ],
 
   /** Plan comparison, used by the pricing page and the upgrade prompt. */
@@ -84,7 +85,6 @@ export const siteConfig = {
         "Fix all health-check issues in one step",
         "Weekly data health report by email",
         "7-day free trial, no card needed (first time only)",
-        "Priority email support",
       ],
     },
   },
@@ -97,18 +97,43 @@ export const siteConfig = {
         id: "getting-started",
         title: "Getting started",
         articles: [
-          { q: "How do I create an account?", a: "Click \"Get started\" at the top of any page, enter your email and a password of at least 8 characters, and you're in. No credit card needed." },
-          { q: "How do I upload my spreadsheet?", a: "Open My data and drop an Excel (.xlsx) or CSV file onto the upload area, or click \"Try a sample\" to explore first. Make sure the first row has your column names." },
-          { q: "How do I switch between light and dark mode?", a: "Use the sun/moon button in the top bar. Choose Light, Dark or System to follow your device." },
+          { q: "How do I create an account?", a: "Click \"Get started\" at the top of any page, enter your email and a password of at least 8 characters, and you're in. No credit card is needed." },
+          { q: "How do I upload my spreadsheet?", a: "Open My data and drop an Excel (.xlsx) or CSV file of up to 5 MB onto the upload area. You can also import a Google Sheet or start from a sample. Make sure the first row has your column names." },
+          { q: "Can I import a Google Sheet?", a: "Yes. On My data choose Import from Google Sheets and paste a link that is shared as \"anyone with the link can view\". One tab is imported per link, as a one-time copy." },
+          { q: "What happens to a workbook with several sheets?", a: "You choose which sheets to import, and each one opens as a tab in the same workbook. Use Add tab, Rename tab or Delete tab on the tab bar, or ask the assistant to do it." },
+          { q: "How do I switch between light and dark mode?", a: "Use the sun and moon button in the top bar. Choose Light, Dark or System to follow your device." },
+        ],
+      },
+      {
+        id: "data",
+        title: "Working with your data",
+        articles: [
+          { q: "How do I edit a cell?", a: "Double-click a cell and type. Your edits are held in a bar at the bottom of the table until you click Save (or press Ctrl+S), so you can still discard them." },
+          { q: "How do I search, sort and filter?", a: "Use the search box above the table to search every column, click a column name to sort, and use Filters to narrow the rows." },
+          { q: "How do I undo a change?", a: "Open the More menu on the spreadsheet and choose History and undo. Every edit and assistant change is listed there and can be undone. Free shows your last 10 changes and Pro your last 200. Importing a file or deleting a whole spreadsheet cannot be undone from here." },
+          { q: "How do I export my data?", a: "Open the More menu and choose Export to Excel or Export to CSV. You can export at any time, on any plan." },
+          { q: "Which keyboard shortcuts are there?", a: "Press ? on a spreadsheet to see them all. Ctrl+K (⌘K on a Mac) searches the whole app and Ctrl+J (⌘J) opens the assistant." },
         ],
       },
       {
         id: "assistant",
         title: "The AI assistant",
         articles: [
-          { q: "How do I open the assistant?", a: "Click the round assistant button in the bottom-right corner of any dashboard page. On a spreadsheet, it knows about that data." },
+          { q: "How do I open the assistant?", a: "Click the round assistant button in the bottom-right corner of any dashboard page, or press Ctrl+J (⌘J on a Mac). On a spreadsheet, it knows about that data." },
           { q: "What can I ask?", a: "Questions like \"How many orders are unpaid?\" or \"Show customers from Lahore\", and requests like \"Mark these as paid\" or \"Delete rows with no email\"." },
           { q: "Will it change my data without asking?", a: "No. For any change it shows exactly which rows will change and how. Nothing happens until you click Confirm, and you can undo it afterwards." },
+          { q: "Is there a limit on one message?", a: "One message can hold up to three questions and one change. Anything beyond that is left for your next message, and the assistant tells you." },
+          { q: "Can it look at more than one sheet?", a: "Yes. Choose Also use another sheet in the assistant to compare the open sheet with up to two others, for example to find customers with no invoice." },
+          { q: "Are my conversations saved?", a: "Yes, per spreadsheet. Open the history icon at the top of the assistant to find, rename or delete them." },
+        ],
+      },
+      {
+        id: "health",
+        title: "Data health check",
+        articles: [
+          { q: "What does the health check look for?", a: "Exact and likely duplicate rows, missing values, wrong formats (emails, dates, phone numbers, amounts), categories spelled several ways, extra spaces and unusually large or small numbers." },
+          { q: "Is the free health check private?", a: "It reads your file in memory, checks the first 2,000 rows of the first sheet, and discards the file as soon as the result is sent back. Nothing is saved or sent to an AI. See the privacy policy for details." },
+          { q: "How do I fix what it finds?", a: "Open a spreadsheet and choose Health check. Each fix shows a preview first and can be undone from the history. Pro also has Fix all, which applies every fix after one confirmation." },
         ],
       },
       {
@@ -117,7 +142,7 @@ export const siteConfig = {
         articles: [
           { q: "What are daily limits?", a: "Each plan includes a daily allowance of AI messages, health checks and file imports. Your dashboard shows how much you've used today." },
           { q: "When do limits reset?", a: "Every day at midnight UTC." },
-          { q: "What happens when I reach my limit?", a: "You'll see a message explaining your options. You can wait until the reset or upgrade to Pro for higher limits." },
+          { q: "What happens when I reach my limit?", a: "You'll see a message explaining which limit you reached and your options. You can wait until the reset or upgrade to Pro for higher limits." },
         ],
       },
       {
@@ -125,8 +150,10 @@ export const siteConfig = {
         title: "Plans and billing",
         articles: [
           { q: "How do I upgrade to Pro?", a: "Go to Pricing or Billing, choose monthly or yearly, and pay securely with Stripe. Pro starts immediately." },
+          { q: "How does the free trial work?", a: "New accounts can try Pro free for 7 days without adding a card. If you don't add one before the trial ends, your account returns to Free and nothing is charged. Each account gets one trial." },
           { q: "How do I cancel?", a: "Open Billing in your dashboard and click \"Update card or cancel\". You keep Pro until the end of the period you paid for." },
           { q: "Where are my invoices?", a: "All invoices are listed on the Billing page, with links to view or download each one." },
+          { q: "Can I try a payment without being charged?", a: "Checkout currently runs in Stripe test mode, so no real money moves. Use card 4242 4242 4242 4242 with any future expiry date and any CVC." },
         ],
       },
       {
@@ -135,7 +162,8 @@ export const siteConfig = {
         articles: [
           { q: "I forgot my password.", a: "On the sign-in page, click \"Forgot password?\" and we'll email you a reset link. Open it in the same browser." },
           { q: "How do I change my name or password?", a: "Open Settings from the dashboard sidebar or your account menu." },
-          { q: "How do I delete my account?", a: "Open Settings and scroll to the Danger zone. If you're on Pro, cancel your subscription in Billing first." },
+          { q: "How do I sign out on all my devices?", a: "Open Settings and choose Sign out of all devices. This ends every session, including this one." },
+          { q: "How do I delete my account?", a: "Open Settings and scroll to the Danger zone. If you're on Pro, cancel your subscription in Billing first. Deleting your account removes your profile, sheets and conversations." },
         ],
       },
     ],

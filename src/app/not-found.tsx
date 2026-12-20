@@ -16,8 +16,8 @@ export default function NotFound() {
           <p className="text-sm font-medium text-muted-foreground tabular-nums">404</p>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">Page not found</h1>
           <p className="mt-3 text-muted-foreground">
-            The page you are looking for doesn&apos;t exist or may have moved. Check the address, or head back to
-            somewhere familiar.
+            We couldn&apos;t find that page. It may have moved, or the address may be mistyped. You can go back to the
+            home page or to your dashboard.
           </p>
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
             <Link href="/" className={cn(buttonVariants({ size: "lg" }), "h-10 px-4 text-sm")}>

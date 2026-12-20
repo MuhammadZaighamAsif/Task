@@ -16,7 +16,7 @@ export function UpgradeBanner() {
         </span>
         <div>
           <h2 className="text-sm font-semibold text-foreground">Get more done with Pro</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">Raise your daily limits and unlock priority processing and advanced features.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Raise your daily limits and unlock advanced features.</p>
         </div>
       </div>
       <Link href="/pricing" className={cn(buttonVariants({ size: "lg" }), "shrink-0 self-start sm:self-auto")}>
