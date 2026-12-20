@@ -7,8 +7,8 @@ export const metadata: Metadata = { title: "Privacy policy" };
 
 const link = "text-foreground underline underline-offset-4";
 
-// Plain-language description of what the product really does. It is not a reviewed
-// legal document: have it checked by a lawyer before a real launch.
+// A plain-language description of what the product does with data. Keep it in step with the code,
+// and have it reviewed by a lawyer before relying on it commercially.
 export default function PrivacyPage() {
   return (
     <LegalPage title="Privacy policy" updated="December 2026">
@@ -33,9 +33,9 @@ export default function PrivacyPage() {
         </p>
         <p className="mt-3">
           Google&apos;s free Gemini tier may use submitted content to improve Google&apos;s products; its paid tier does
-          not. Data of paying customers should only be processed with a paid key, and until that is configured for
-          this deployment you should assume the free-tier terms apply. Do not ask the assistant about sheets that
-          contain information you are not allowed to share with a service provider.
+          not. Unless this deployment states that it uses a paid key, assume the free-tier terms apply. Do not
+          ask the assistant about sheets that contain information you are not allowed to share with a service
+          provider.
         </p>
       </section>
       <section>

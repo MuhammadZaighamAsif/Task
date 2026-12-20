@@ -52,7 +52,7 @@ export function Comparison() {
           id="why-heading"
           eyebrow="Why not just"
           title="Three ways to get answers from a spreadsheet"
-          description="Each one works for something. Here is where they differ when the data is how you run your business."
+          description="Each approach has its place. Here is how they compare when your spreadsheet is how you run the business."
         />
 
         {/* Table from md up. */}

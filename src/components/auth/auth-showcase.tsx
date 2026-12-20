@@ -2,9 +2,9 @@ import { Check, ShieldCheck, Undo2 } from "lucide-react";
 import { siteConfig } from "@/config/site";
 
 const BENEFITS = [
-  "Start free, no credit card required",
-  "Your data is private and protected by row-level security",
-  "Upgrade, downgrade or cancel any time from Billing",
+  "Start free, with no credit card required",
+  "Your data stays private to your account",
+  "Upgrade or cancel any time from Billing",
 ] as const;
 
 const ROWS = [

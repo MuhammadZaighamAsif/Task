@@ -21,14 +21,14 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
         </span>
         <h1 className="mt-6 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">Something went wrong</h1>
         <p className="mt-3 text-muted-foreground">
-          An unexpected error occurred on our side. Try again, or contact{" "}
+          An unexpected error occurred on our side. Please try again. If it keeps happening, contact{" "}
           <a
             href={`mailto:${siteConfig.supportEmail}`}
             className="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             {siteConfig.supportEmail}
           </a>{" "}
-          if the problem persists.
+          and include the reference below, if one is shown.
         </p>
         {error.digest ? (
           <p className="mt-2 text-xs text-muted-foreground">

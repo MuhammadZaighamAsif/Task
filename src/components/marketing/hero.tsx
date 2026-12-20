@@ -47,7 +47,7 @@ export function Hero() {
             </Link>
           </div>
           <p className="mt-4 text-sm text-muted-foreground">
-            No credit card. Your data is private to your account. Export any time.
+            No credit card needed. Your data stays private to your account, and you can export it whenever you like.
           </p>
         </div>
         <div className="mt-12 sm:mt-16">

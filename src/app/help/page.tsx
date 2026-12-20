@@ -15,7 +15,8 @@ export const metadata: Metadata = {
 
 const QUICK_LINKS = [
   { label: "Pricing", href: "/pricing", hint: "Compare plans" },
-  { label: "Sign in", href: "/login", hint: "Access your account" },
+  { label: "Free health check", href: "/health-check", hint: "Score a file, no sign-up" },
+  { label: "Privacy policy", href: "/privacy", hint: "How your data is handled" },
   { label: "Dashboard", href: "/dashboard", hint: "Go to your workspace" },
 ] as const;
 
@@ -30,7 +31,7 @@ export default function HelpPage() {
               How can we help?
             </h1>
             <p className="mx-auto mt-3 max-w-prose text-base text-pretty text-muted-foreground sm:text-lg">
-              Search the answers below, or browse by topic.
+              Search the answers below, or browse by topic. If you cannot find what you need, we are one email away.
             </p>
           </div>
         </section>
@@ -47,11 +48,11 @@ export default function HelpPage() {
                 Contact support
               </h2>
               <p className="mt-2 max-w-prose text-base text-muted-foreground">
-                Can&apos;t find what you need? Write to us and a person will help.
+                Can&apos;t find what you need? Write to us and we&apos;ll help.
               </p>
-              <p className="mt-3 flex items-center gap-2 text-base text-foreground">
-                <Clock className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                We reply within one business day.
+              <p className="mt-3 flex items-start gap-2 text-base text-foreground">
+                <Clock className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                Include the page you were on and what you expected to happen, so we can help faster.
               </p>
               <a
                 href={`mailto:${siteConfig.supportEmail}`}

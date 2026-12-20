@@ -40,7 +40,7 @@ function copyFor(reason: Reason, feature?: ProFeature): ReasonCopy {
     return {
       icon: Lock,
       title: "This is a Pro feature",
-      body: `Upgrade to ${siteConfig.name} Pro to unlock it, along with higher daily limits and priority support.`,
+      body: `Upgrade to ${siteConfig.name} Pro to unlock it, along with higher daily limits.`,
     };
   }
   if (reason === "datasets") {
