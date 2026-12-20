@@ -16,11 +16,13 @@ export function SidebarAccount({
   displayName,
   plan,
   collapsible = false,
+  isAdmin = false,
 }: {
   email: string;
   displayName: string | null;
   plan: Plan;
   collapsible?: boolean;
+  isAdmin?: boolean;
 }) {
   const collapsed = useSidebarCollapsed() && collapsible;
   const name = accountName(displayName, email);
@@ -50,7 +52,7 @@ export function SidebarAccount({
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent side={collapsed ? "right" : "top"} align={collapsed ? "end" : "start"} sideOffset={8} className="w-64">
-        <AccountMenuItems email={email} displayName={displayName} plan={plan} inApp />
+        <AccountMenuItems email={email} displayName={displayName} plan={plan} inApp isAdmin={isAdmin} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

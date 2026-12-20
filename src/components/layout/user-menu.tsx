@@ -12,11 +12,13 @@ export function UserMenu({
   displayName,
   plan,
   className,
+  isAdmin,
 }: {
   email: string;
   displayName: string | null;
   plan: Plan;
   className?: string;
+  isAdmin?: boolean;
 }) {
   // The same menu serves the marketing header, where a way back into the app is needed.
   const inApp = usePathname().startsWith("/dashboard");
@@ -36,7 +38,7 @@ export function UserMenu({
         <AccountAvatar displayName={displayName} email={email} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        <AccountMenuItems email={email} displayName={displayName} plan={plan} inApp={inApp} />
+        <AccountMenuItems email={email} displayName={displayName} plan={plan} inApp={inApp} isAdmin={isAdmin} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

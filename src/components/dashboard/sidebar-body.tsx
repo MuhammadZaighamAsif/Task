@@ -31,7 +31,7 @@ export function SidebarBody({
   usage: { used: number; max: number };
   recent: readonly RecentDataset[];
   /** The signed-in person, shown at the foot with their account menu. */
-  account: { email: string; displayName: string | null };
+  account: { email: string; displayName: string | null; isAdmin?: boolean };
   variant?: "desktop" | "drawer";
 }) {
   const collapsible = variant === "desktop";
@@ -73,7 +73,7 @@ export function SidebarBody({
           <SidebarLink href={siteConfig.help.href} label="Help & support" icon="LifeBuoy" collapsible={collapsible} />
         </div>
         <div className="border-t border-sidebar-border pt-2">
-          <SidebarAccount email={account.email} displayName={account.displayName} plan={plan} collapsible={collapsible} />
+          <SidebarAccount email={account.email} displayName={account.displayName} plan={plan} collapsible={collapsible} isAdmin={account.isAdmin} />
         </div>
       </div>
     </div>

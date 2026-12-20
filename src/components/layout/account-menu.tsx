@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CreditCard, LayoutDashboard, LifeBuoy, Loader2, LogOut, Rocket, Settings } from "lucide-react";
+import { CreditCard, LayoutDashboard, LifeBuoy, Loader2, LogOut, Rocket, Settings, ShieldCheck } from "lucide-react";
 import { useTheme } from "next-themes";
 import { SignOutForm } from "@/components/auth/sign-out-form";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -51,12 +51,15 @@ export function AccountMenuItems({
   displayName,
   plan,
   inApp,
+  isAdmin = false,
 }: {
   email: string;
   displayName: string | null;
   plan: Plan;
   /** Already inside the dashboard, so a "Dashboard" link would be pointless. */
   inApp: boolean;
+  /** Only a hint to show the link. The admin pages check the allowlist on the server themselves. */
+  isAdmin?: boolean;
 }) {
   const { theme, setTheme } = useTheme();
   const name = accountName(displayName, email);
@@ -94,6 +97,12 @@ export function AccountMenuItems({
         <LifeBuoy aria-hidden="true" />
         Help center
       </DropdownMenuItem>
+      {isAdmin ? (
+        <DropdownMenuItem className={ITEM} render={<Link href="/admin" />}>
+          <ShieldCheck aria-hidden="true" />
+          Admin
+        </DropdownMenuItem>
+      ) : null}
       {plan === "free" ? (
         <DropdownMenuItem className={`${ITEM} font-medium text-primary`} render={<Link href="/pricing" />}>
           <Rocket aria-hidden="true" />
