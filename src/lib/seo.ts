@@ -31,6 +31,7 @@ export const PUBLIC_ROUTES: readonly { path: string; priority: number; changeFre
 /** Paths crawlers should stay out of: private, transactional or machine-only. */
 export const PRIVATE_PATHS: readonly string[] = [
   "/dashboard",
+  "/admin",
   "/api/",
   "/auth/",
   "/checkout",

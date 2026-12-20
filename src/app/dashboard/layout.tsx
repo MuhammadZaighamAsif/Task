@@ -16,6 +16,8 @@ import { RECENT_LIMIT } from "@/components/dashboard/sidebar-model";
 import { SIDEBAR_INIT_SCRIPT } from "@/components/dashboard/sidebar-styles";
 import { listDatasets } from "@/components/data/server";
 import { siteConfig } from "@/config/site";
+import { isAdminEmail } from "@/lib/admin/config";
+import { serverEnv } from "@/lib/env";
 import { getProfile, getUsageToday, getViewer } from "@/lib/entitlements";
 import { NO_INDEX } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
@@ -37,7 +39,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const items = siteConfig.appNav;
   const usage = usageToday.npc_message;
   const recent = recentList.datasets.map(({ id, slug, name }) => ({ id, slug, name }));
-  const account = { email: viewer.user.email ?? "", displayName: profile.displayName };
+  const email = viewer.user.email ?? "";
+  // Only decides whether the "Admin" link shows. The /admin pages check the allowlist themselves.
+  const account = { email, displayName: profile.displayName, isAdmin: isAdminEmail(email, serverEnv.adminEmails()) };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -78,7 +82,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               <ThemeToggle />
             </div>
             {/* From `lg` up the account menu is at the foot of the sidebar. */}
-            <UserMenu className="lg:hidden" email={account.email} displayName={account.displayName} plan={profile.plan} />
+            <UserMenu className="lg:hidden" email={account.email} displayName={account.displayName} plan={profile.plan} isAdmin={account.isAdmin} />
           </div>
         </header>
 

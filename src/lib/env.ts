@@ -4,6 +4,8 @@
  * crashes the app. Features check `isConfigured` and fall back gracefully.
  */
 
+import { parseAdminEmails } from "@/lib/admin/config";
+
 export const publicEnv = {
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
   supabasePublishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
@@ -30,6 +32,8 @@ export const serverEnv = {
       .split(",")
       .map((m) => m.trim())
       .filter(Boolean),
+  /** Emails allowed into /admin (ADMIN_EMAILS, comma separated). Empty means nobody. */
+  adminEmails: () => parseAdminEmails(process.env.ADMIN_EMAILS),
   stripeSecretKey: () => read("STRIPE_SECRET_KEY"),
   stripeWebhookSecret: () => read("STRIPE_WEBHOOK_SECRET"),
   stripePriceProMonthly: () => read("STRIPE_PRICE_PRO_MONTHLY"),
