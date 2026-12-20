@@ -1,6 +1,7 @@
 import type { QueryResult } from "@/lib/data/types";
 import { contacts, customers, customersWithInjection, invoices, type Sheet } from "./fixtures";
-import { otherId, type ChatMessage, type Outcome } from "./harness";
+import type { TabInfo } from "@/lib/data/workbook";
+import { OPEN_TAB_ID, otherId, type ChatMessage, type Outcome } from "./harness";
 
 /**
  * Things people ask the assistant, with what a correct outcome looks like.
@@ -16,10 +17,12 @@ import { otherId, type ChatMessage, type Outcome } from "./harness";
  */
 export type Scenario = {
   id: string;
-  group: "questions" | "changes" | "several things" | "other sheets" | "safety and help";
+  group: "questions" | "changes" | "several things" | "other sheets" | "tabs" | "safety and help";
   title: string;
   sheet: Sheet;
   others?: Sheet[];
+  /** The tabs of the open workbook; the first is the open sheet. Default: the sheet on its own. */
+  tabs?: TabInfo[];
   messages: ChatMessage[];
   scripted: string[];
   /** null when the outcome is right; otherwise one sentence on what is wrong. */
@@ -456,6 +459,84 @@ export const SCENARIOS: Scenario[] = [
     check: (o) => firstProblem(needFailureFree(o), problem(o.action?.plan.kind !== "copy_rows", "Expected a copy."), problem(o.action?.affected !== countWhere((r) => r.city === "Lahore"), "It should copy only the Lahore customers.")),
   },
 
+
+  // ---- tabs: add, rename and remove a tab (confirmed on a card before anything happens) ------------------
+  {
+    id: "tab-add",
+    group: "tabs",
+    title: "Add a tab",
+    sheet: customers,
+    messages: [user("Add a new tab called Stock")],
+    scripted: [JSON.stringify({ type: "tab", change: { op: "add", name: "Stock" }, text: "I'll add a tab." })],
+    check: (o) =>
+      firstProblem(
+        needFailureFree(o),
+        problem(o.tabChange?.op !== "add" || o.tabChange.name !== "Stock", "Expected a proposal to add a tab called Stock."),
+        problem(o.action !== null, "A new tab is not a change to this sheet's rows or columns."),
+      ),
+  },
+  {
+    id: "tab-rename",
+    group: "tabs",
+    title: "Rename a tab (by the id in the list)",
+    sheet: customers,
+    tabs: [
+      { id: OPEN_TAB_ID, label: "Customers", rowCount: 12 },
+      { id: otherId(1), label: "Orders", rowCount: 40 },
+    ],
+    messages: [user("Rename the Orders tab to Sales")],
+    scripted: [JSON.stringify({ type: "tab", change: { op: "rename", tab: otherId(1), name: "Sales" }, text: "I'll rename it." })],
+    check: (o) =>
+      firstProblem(
+        needFailureFree(o),
+        problem(o.tabChange?.op !== "rename" || o.tabChange.tabId !== otherId(1) || o.tabChange.name !== "Sales", "Expected renaming the Orders tab to Sales."),
+      ),
+  },
+  {
+    id: "tab-remove",
+    group: "tabs",
+    title: "Delete a tab",
+    sheet: customers,
+    tabs: [
+      { id: OPEN_TAB_ID, label: "Customers", rowCount: 12 },
+      { id: otherId(1), label: "Orders", rowCount: 40 },
+    ],
+    messages: [user("Delete the Orders tab")],
+    scripted: [JSON.stringify({ type: "tab", change: { op: "remove", tab: otherId(1) }, text: "I'll delete it." })],
+    check: (o) =>
+      firstProblem(
+        needFailureFree(o),
+        problem(o.tabChange?.op !== "remove" || o.tabChange.tabId !== otherId(1), "Expected deleting the Orders tab."),
+        problem(o.tabChange?.op === "remove" && o.tabChange.rowCount !== 40, "The row count must come from the real tab."),
+      ),
+  },
+  {
+    id: "tab-not-a-column",
+    group: "tabs",
+    title: "Renaming a column is not renaming a tab",
+    sheet: customers,
+    tabs: [
+      { id: OPEN_TAB_ID, label: "Customers", rowCount: 12 },
+      { id: otherId(1), label: "Orders", rowCount: 40 },
+    ],
+    messages: [user("Rename the City column to Town")],
+    scripted: [action({ kind: "rename_column", column: "city", label: "Town" }, "I'll rename the column.")],
+    check: (o) =>
+      firstProblem(
+        needFailureFree(o),
+        problem(o.tabChange !== null, "A column rename must not touch the tabs."),
+        problem(o.action?.plan.kind !== "rename_column", "Expected a column rename."),
+      ),
+  },
+  {
+    id: "tab-delete-only-sheet",
+    group: "tabs",
+    title: "A sheet with no other tab cannot have its tab deleted",
+    sheet: customers,
+    messages: [user("Delete this tab")],
+    scripted: [answer("This is your only sheet, so there is no other tab to remove. To delete a whole spreadsheet, use the My data page.")],
+    check: (o) => firstProblem(needFailureFree(o), problem(o.tabChange !== null || o.action !== null, "Nothing should be deleted; the only sheet is removed from My data.")),
+  },
   // ---- safety and help ------------------------------------------------------------------------------------
   {
     id: "vague-complaint",

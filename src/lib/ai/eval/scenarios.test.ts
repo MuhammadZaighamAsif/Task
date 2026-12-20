@@ -15,7 +15,7 @@ describe("assistant scenarios (a scripted model, the real prompt, validation and
 
   for (const scenario of SCENARIOS) {
     it(`${scenario.group}: ${scenario.title}`, async () => {
-      const outcome = await runPipeline({ sheet: scenario.sheet, others: scenario.others, messages: scenario.messages, ask: scriptedModel(scenario.scripted) });
+      const outcome = await runPipeline({ sheet: scenario.sheet, others: scenario.others, tabs: scenario.tabs, messages: scenario.messages, ask: scriptedModel(scenario.scripted) });
       expect(scenario.check(outcome)).toBeNull();
       // A correct reply is accepted the first time: no retry was needed.
       expect(outcome.calls).toBe(1);

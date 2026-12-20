@@ -21,6 +21,7 @@ import {
   type CopyRowsOutcome,
 } from "@/lib/data/engine";
 import type { ActionPlan, CopyRowsPlan, QueryResult } from "@/lib/data/types";
+import { validateTabChange, type TabChange, type TabInfo } from "@/lib/data/workbook";
 import { TODAY, type Sheet } from "./fixtures";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -35,6 +36,8 @@ export type Outcome = {
   /** The one change that would be previewed, and how many rows (or cells) it would touch. */
   action: { plan: ActionPlan | CopyRowsPlan; affected: number; copy?: CopyRowsOutcome } | null;
   moreChanges: boolean;
+  /** The change to the workbook's tabs that would be proposed. */
+  tabChange: TabChange | null;
   /** Plain-text answer, when the model chose to explain instead of query or change. */
   answer: string | null;
 };
@@ -48,7 +51,12 @@ export type PipelineInput = {
   others?: Sheet[];
   messages: ChatMessage[];
   ask: Ask;
+  /** The tabs of the open workbook. Default: the sheet on its own, as for a spreadsheet with no other tabs. */
+  tabs?: readonly TabInfo[];
 };
+
+/** The id of the open sheet when a scenario does not list tabs. */
+export const OPEN_TAB_ID = "00000000-0000-4000-8000-0000000000aa";
 
 /** A stable id per other sheet, in the shape the app uses, so the model can refer to it. */
 export function otherId(index: number): string {
@@ -61,6 +69,8 @@ export async function runPipeline(input: PipelineInput): Promise<Outcome> {
   const others = (input.others ?? []).map((other, i) => ({ id: otherId(i), ...other }));
   const compareSheets: CompareSheet[] = others.map((o) => ({ id: o.id, name: o.name, columns: o.columns }));
 
+  // As in the route: the open sheet is the current tab; a sheet on its own is a workbook of one.
+  const tabs: (TabInfo & { current?: boolean })[] = (input.tabs ?? [{ id: OPEN_TAB_ID, label: sheet.name, rowCount: sheet.rows.length }]).map((t) => ({ ...t, ...(t.id === (input.tabs?.[0]?.id ?? OPEN_TAB_ID) ? { current: true } : {}) }));
   const system = buildDataSystemPrompt({
     datasetName: sheet.name,
     columns: sheet.columns,
@@ -74,6 +84,7 @@ export async function runPipeline(input: PipelineInput): Promise<Outcome> {
       rowCount: o.rows.length,
       sampleRows: o.rows.slice(0, COPILOT_LIMITS.otherSampleRows).map((r) => r.data),
     })),
+    tabs,
   });
 
   const turns: AiTurn[] = messages.map((m) => ({ role: m.role === "user" ? "user" : "model", text: m.content }));
@@ -94,6 +105,7 @@ export async function runPipeline(input: PipelineInput): Promise<Outcome> {
       calls += 1;
       return input.ask({ system, turns: attemptTurns });
     },
+    validateTab: (change) => validateTabChange(change, tabs),
     validateQuery: (plan) => validateQuery(plan, sheet.columns),
     validatePlan: (plan) => validatePlan(plan, sheet.columns),
     ...(compareSheets.length > 0
@@ -104,7 +116,7 @@ export async function runPipeline(input: PipelineInput): Promise<Outcome> {
       : {}),
   });
 
-  const outcome: Outcome = { resolved, calls, questions: [], action: null, moreChanges: false, answer: null };
+  const outcome: Outcome = { resolved, calls, questions: [], action: null, moreChanges: false, tabChange: null, answer: null };
   if (!resolved.ok) return outcome;
 
   const compute = (query: AnyQuery): QueryResult => {
@@ -138,6 +150,9 @@ export async function runPipeline(input: PipelineInput): Promise<Outcome> {
       break;
     case "action":
       outcome.action = prepare(intent.plan);
+      break;
+    case "tab":
+      outcome.tabChange = intent.change;
       break;
     case "multi":
       outcome.questions = intent.queries.map((q) => ({ query: q.query, result: compute(q.query) }));

@@ -307,6 +307,7 @@ function impliedType(data: Record<string, unknown>): string | undefined {
   if (Array.isArray(data.queries) || isRecord(data.action)) return "multi";
   if (isRecord(data.plan)) return "action";
   if (isRecord(data.query)) return "query";
+  if (isRecord(data.change)) return "tab";
   return undefined;
 }
 
