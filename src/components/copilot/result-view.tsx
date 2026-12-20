@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { buildChart, formatGroupKey, formatGroupValue } from "./chart-data";
 import { ChartView } from "./chart-view";
 import { formatCell, rowsLabel } from "./format";
+import { formatValueResult } from "./result-text";
 
 const PREVIEW_ROWS = 10;
 const MAX_COLUMNS = 6;
@@ -81,6 +82,7 @@ function RowsResult({ result }: { result: Extract<QueryResult, { kind: "rows" }>
     <div className="flex min-w-0 flex-col gap-1.5">
       <RowsTable rows={rows} columns={columns} caption={`${rowsLabel(result.total)} matched`} />
       <p className="text-xs text-muted-foreground">
+        {result.scope ? `Where ${result.scope}. ` : ""}
         {hidden > 0
           ? `Showing ${formatNumber(rows.length)} of ${formatNumber(result.total)}. Use the table's search and filters to see all of them.`
           : `${rowsLabel(result.total)}.`}
@@ -90,13 +92,22 @@ function RowsResult({ result }: { result: Extract<QueryResult, { kind: "rows" }>
   );
 }
 
+/** How much of the table an answer was worked out from: code-counted, so it can be trusted at a glance. */
+function Basis({ matched, outOf }: { matched?: number; outOf?: number }) {
+  if (matched === undefined || outOf === undefined) return null;
+  return (
+    <p className="text-xs text-muted-foreground">
+      {matched === outOf ? `Calculated from all ${formatNumber(outOf)} rows` : `Calculated from ${formatNumber(matched)} of ${formatNumber(outOf)} rows`}
+    </p>
+  );
+}
+
 function ValueResult({ result }: { result: Extract<QueryResult, { kind: "value" }> }) {
   return (
-    <div className="rounded-lg border border-border bg-background px-4 py-3">
+    <div className="flex flex-col gap-1 rounded-xl border border-border bg-background px-4 py-3.5 shadow-xs">
       <p className="text-xs font-medium text-muted-foreground">{result.label}</p>
-      <p className="mt-1 text-3xl font-semibold tracking-tight text-foreground tabular-nums">
-        {result.value === null ? "—" : formatNumber(result.value)}
-      </p>
+      <p className="text-3xl font-semibold tracking-tight text-foreground tabular-nums">{formatValueResult(result)}</p>
+      <Basis matched={result.matched} outOf={result.outOf} />
     </div>
   );
 }
@@ -172,7 +183,12 @@ function Switchable({ result, defaultView, table }: { result: QueryResult; defau
 
 function GroupsResult({ result }: { result: Extract<QueryResult, { kind: "groups" }> }) {
   if (result.groups.length === 0) return <Empty>Nothing to group.</Empty>;
-  return <Switchable result={result} defaultView="chart" table={<GroupsTable result={result} />} />;
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Switchable result={result} defaultView="chart" table={<GroupsTable result={result} />} />
+      <Basis matched={result.matched} outOf={result.outOf} />
+    </div>
+  );
 }
 
 function CompareResult({ result }: { result: Extract<QueryResult, { kind: "compare" }> }) {

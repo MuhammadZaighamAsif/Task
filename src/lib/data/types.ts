@@ -132,6 +132,10 @@ export type QueryResult =
       columns: Column[];
       /** How the rows were ordered (absent in results saved before charts existed). */
       sort?: { column: string; direction: "asc" | "desc" };
+      /** The filters in plain words ("Status is Unpaid and Amount is over 500"); absent when every row was considered. */
+      scope?: string;
+      /** Rows in the table when the question was asked (absent in results saved earlier). */
+      outOf?: number;
     }
   | {
       kind: "value";
@@ -139,6 +143,11 @@ export type QueryResult =
       value: number | null;
       /** Matching rows left out of a sum, average, lowest or highest because their value isn't a number. */
       skipped?: number;
+      /** The measured column, so the number can be shown as money (absent for a plain row count). */
+      valueColumn?: ResultColumn;
+      /** Rows that matched the filters, and rows in the table (both absent in results saved earlier). */
+      matched?: number;
+      outOf?: number;
     }
   | {
       kind: "groups";
@@ -151,6 +160,9 @@ export type QueryResult =
       fn?: AggregateFn;
       /** Matching rows left out because their value isn't a number (see the "value" result). */
       skipped?: number;
+      /** Rows that matched the filters, and rows in the table (absent in results saved earlier). */
+      matched?: number;
+      outOf?: number;
     }
   | {
       kind: "compare";

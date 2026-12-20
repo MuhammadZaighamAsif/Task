@@ -5,7 +5,7 @@ import { FilePlus2, Sparkles, Upload } from "lucide-react";
 import { openCopilot } from "@/components/data/events";
 
 const CARD =
-  "group flex w-full items-start gap-3 rounded-xl bg-card p-4 text-left ring-1 ring-foreground/10 outline-none transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring";
+  "group flex w-full items-start gap-3 rounded-xl bg-card p-4 text-left ring-1 ring-foreground/10 outline-none transition-[box-shadow,transform] duration-200 motion-reduce:transition-none motion-safe:hover:-translate-y-px hover:shadow-card focus-visible:ring-2 focus-visible:ring-ring";
 const ICON = "grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary";
 
 /** Three ways to start, always one click away from the overview. */

@@ -41,11 +41,14 @@ import { clampRange, inRange, isSingleCell, makeRange, rangeCellCount } from "./
 import { parseClipboardText, toClipboardText } from "./clipboard";
 import { planFillDown } from "./fill-plan";
 import { planPaste, rangeToGrid } from "./paste-plan";
+import { summarizeRange } from "./range-summary";
 import { COLUMN_TYPE_ICONS } from "./column-icons";
 import { cellHref, COLUMN_TYPE_LABELS, formatCell, isNumericType } from "./format";
 import type { SortState } from "./use-dataset-rows";
 import { autoColumnWidths } from "./column-widths";
 import { clampWidth } from "./use-sheet-view";
+
+const SUMMARY_NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 type Props = {
   /** Full-screen mode: the scroll box uses nearly the whole window height. */
@@ -172,6 +175,8 @@ export function DataTable({
   // The block of cells that copy, cut, paste and Delete act on (just the active cell when nothing is dragged out).
   const range = clampRange(makeRange(anchor, { row: activeRow, col: activeCol }), Math.max(0, rowCount - 1), Math.max(0, columns.length - 1));
   const multi = !isSingleCell(range);
+  // Like a desktop spreadsheet's status bar: the figures for a selected block of numbers.
+  const selectionSummary = multi ? summarizeRange(range, rows, columns) : null;
 
   const focusCell = useCallback((row: number, col: number) => {
     const target = tableRef.current?.querySelector<HTMLElement>(`td[data-row="${row}"][data-col="${col}"]`);
@@ -852,6 +857,18 @@ export function DataTable({
           </div>
         ) : null}
       </ContextMenuTrigger>
+      {selectionSummary ? (
+        <div
+          aria-label="Summary of the selected cells"
+          className="flex flex-wrap items-center gap-x-4 gap-y-0.5 px-3 pt-2 text-xs text-muted-foreground tabular-nums"
+        >
+          <span>Count {SUMMARY_NUMBER.format(selectionSummary.count)}</span>
+          <span>Sum <strong className="font-semibold text-foreground">{SUMMARY_NUMBER.format(selectionSummary.sum)}</strong></span>
+          <span>Average {SUMMARY_NUMBER.format(selectionSummary.average)}</span>
+          <span>Min {SUMMARY_NUMBER.format(selectionSummary.min)}</span>
+          <span>Max {SUMMARY_NUMBER.format(selectionSummary.max)}</span>
+        </div>
+      ) : null}
       {moreRight ? (
         <div aria-hidden="true" style={{ right: moreRight.offset }} className="pointer-events-none absolute inset-y-px w-14 rounded-r-xl bg-linear-to-l from-card via-card/70 to-transparent">
           <div className="sticky top-[40vh] flex justify-end pr-1.5">

@@ -606,7 +606,8 @@ export function describeQueryResult(result: QueryResult): string {
   switch (result.kind) {
     case "rows": {
       if (result.total === 0) return "No rows match that.";
-      const found = `Found ${plural(result.total, "row", "rows")}.`;
+      // The filters are worded by code from the validated plan, so the sentence says what was actually matched.
+      const found = `Found ${plural(result.total, "row", "rows")}${result.scope ? ` where ${result.scope}` : ""}.`;
       return result.rows.length < result.total ? `${found} Showing the first ${formatNumber(result.rows.length)}.` : found;
     }
     case "value":

@@ -57,7 +57,7 @@ export function StatCards({
 function PlanCard({ plan, planRenewsAt }: { plan: Plan; planRenewsAt: string | null }) {
   const renews = formatDate(planRenewsAt);
   return (
-    <Card className="transition-shadow hover:shadow-md">
+    <Card className="transition-[box-shadow,transform] duration-200 motion-reduce:transition-none motion-safe:hover:-translate-y-px hover:shadow-card">
       <CardContent className="flex h-full flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -89,7 +89,7 @@ function UsageCard({ kind, plan, used, max }: { kind: UsageKind; plan: Plan; use
   const atLimit = max > 0 && used >= max;
   const label = USAGE_LABELS[kind];
   return (
-    <Card className="transition-shadow hover:shadow-md">
+    <Card className="transition-[box-shadow,transform] duration-200 motion-reduce:transition-none motion-safe:hover:-translate-y-px hover:shadow-card">
       <CardContent className="flex h-full flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">

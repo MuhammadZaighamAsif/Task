@@ -2,8 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal/legal-page";
 import { siteConfig } from "@/config/site";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Privacy policy" };
+export const metadata: Metadata = pageMetadata({
+  title: "Privacy policy",
+  description: `How ${siteConfig.name} handles your spreadsheets, your account and the data sent to the AI assistant.`,
+  path: "/privacy",
+});
 
 const link = "text-foreground underline underline-offset-4";
 

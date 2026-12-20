@@ -643,11 +643,14 @@ export function CopilotPanel({
         <div className="flex flex-col gap-4">
           <div role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages">
             <ul className="flex flex-col gap-4">
-              {messages.map((message) => (
+              {messages.map((message, index) => (
                 <CopilotMessageItem
                   key={message.id}
                   message={message}
                   columns={columns}
+                  isLatest={index === messages.length - 1}
+                  canAsk={!sending && !limited && datasetId !== null}
+                  onAsk={pick}
                   previewError={previewError?.id === message.id ? previewError.text : null}
                   onConfirm={(id) => void confirm(id)}
                   onCancel={cancel}
@@ -658,7 +661,7 @@ export function CopilotPanel({
           </div>
 
           <div role="status" aria-live="polite" className={cn(!sending && "sr-only")}>
-            {sending ? <ThinkingIndicator /> : null}
+            {sending ? <ThinkingIndicator about={datasetId ? "data" : "general"} /> : null}
           </div>
 
           {showRetry ? (

@@ -115,7 +115,16 @@ describe("runQuery", () => {
   it("aggregates", () => {
     const sum = runQuery(rows, columns, { ...where([]), aggregate: { fn: "sum", column: "amount" } });
     // One row holds "N/A" instead of a number: it is left out, and the result says so.
-    expect(sum).toEqual({ kind: "value", label: "Total Amount", value: 6000.5, skipped: 1 });
+    expect(sum).toEqual({
+      kind: "value",
+      label: "Total Amount",
+      value: 6000.5,
+      skipped: 1,
+      // The column (so the UI can show money) and how many rows were used, both worked out by code.
+      valueColumn: { label: "Amount", type: "currency" },
+      matched: 5,
+      outOf: 5,
+    });
     const avg = runQuery(rows, columns, { ...where([{ column: "paid", op: "eq", value: false }]), aggregate: { fn: "avg", column: "amount" } });
     expect(avg).toMatchObject({ value: 2400.25 });
     expect(runQuery(rows, columns, { ...where([]), aggregate: { fn: "min", column: "amount" } })).toMatchObject({ value: 300.5 });
@@ -123,6 +132,20 @@ describe("runQuery", () => {
     expect(runQuery(rows, columns, { ...where([]), aggregate: { fn: "count" } })).toMatchObject({ label: "Number of rows", value: 5 });
     expect(runQuery(rows, columns, { ...where([]), aggregate: { fn: "count", column: "email" } })).toMatchObject({ value: 4 });
     expect(runQuery([], columns, { ...where([]), aggregate: { fn: "avg", column: "amount" } })).toMatchObject({ value: null });
+  });
+
+  it("reports which filters were used and how many rows were looked at", () => {
+    const filtered = runQuery(rows, columns, where([{ column: "paid", op: "eq", value: false }]));
+    if (filtered.kind !== "rows") throw new Error("expected rows");
+    expect(filtered.scope).toMatch(/Paid/);
+    expect(filtered.outOf).toBe(rows.length);
+    const everything = runQuery(rows, columns, where([]));
+    if (everything.kind !== "rows") throw new Error("expected rows");
+    expect(everything.scope).toBeUndefined();
+    const count = runQuery(rows, columns, { ...where([]), aggregate: { fn: "count" } });
+    // A plain row count has no measured column, so it is never shown as money.
+    expect(count).not.toHaveProperty("valueColumn");
+    expect(count).toMatchObject({ matched: rows.length, outOf: rows.length });
   });
 
   it("groups case-insensitively, sorted by value desc", () => {

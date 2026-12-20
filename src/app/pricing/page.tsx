@@ -6,12 +6,14 @@ import { CheckoutNotice } from "@/components/billing/checkout-notice";
 import { siteConfig } from "@/config/site";
 import { TRIAL_DAYS } from "@/lib/billing/checkout-params";
 import { getPlanLimits, USAGE_LABELS } from "@/lib/plans";
+import { pageMetadata } from "@/lib/seo";
 import { PricingPlansLive, PricingTrialNote } from "./pricing-live";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Pricing",
   description: `Start free. Upgrade to ${siteConfig.name} ${siteConfig.plans.pro.name} when you need more. Simple pricing, cancel anytime.`,
-};
+  path: "/pricing",
+});
 
 type Cell = string | boolean;
 type Row = { label: string; free: Cell; pro: Cell };

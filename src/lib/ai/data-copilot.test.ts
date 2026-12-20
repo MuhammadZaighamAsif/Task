@@ -727,3 +727,15 @@ describe("tabs in the assistant", () => {
     expect(parseTabChange("add")).toBeNull();
   });
 });
+
+describe("describeQueryResult with filters", () => {
+  const rows = { kind: "rows" as const, total: 3, rows: makeRows(3), columns: [], scope: "Status is Unpaid" };
+
+  it("says which filters matched the rows", () => {
+    expect(describeQueryResult(rows)).toBe("Found 3 rows where Status is Unpaid.");
+  });
+
+  it("is unchanged when every row was considered", () => {
+    expect(describeQueryResult({ ...rows, scope: undefined })).toBe("Found 3 rows.");
+  });
+});

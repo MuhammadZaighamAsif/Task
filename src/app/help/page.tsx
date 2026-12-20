@@ -6,12 +6,14 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
+import { pageMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Help center",
   description: `Answers to common questions about ${siteConfig.name}, or contact our support team.`,
-};
+  path: "/help",
+});
 
 const QUICK_LINKS = [
   { label: "Pricing", href: "/pricing", hint: "Compare plans" },

@@ -305,11 +305,22 @@ export function runQuery(rows: DataRow[], columns: Column[], plan: QueryPlan): Q
           ...(valueMeta ? { valueColumn: valueMeta } : {}),
           fn,
           ...(skipped > 0 ? { skipped } : {}),
+          matched: matched.length,
+          outOf: rows.length,
         };
       }
     }
     const skipped = skippedNonNumbers(fn, matched, column);
-    return { kind: "value", label, value: aggregateValues(fn, matched, column), ...(skipped > 0 ? { skipped } : {}) };
+    const valueMeta = fn === "count" ? undefined : resultColumn(column);
+    return {
+      kind: "value",
+      label,
+      value: aggregateValues(fn, matched, column),
+      ...(valueMeta ? { valueColumn: valueMeta } : {}),
+      ...(skipped > 0 ? { skipped } : {}),
+      matched: matched.length,
+      outOf: rows.length,
+    };
   }
 
   const sortCol = plan.sort ? byKey.get(plan.sort.column) : undefined;
@@ -321,6 +332,8 @@ export function runQuery(rows: DataRow[], columns: Column[], plan: QueryPlan): Q
     rows: ordered.slice(0, limit),
     columns,
     ...(plan.sort && sortCol ? { sort: plan.sort } : {}),
+    ...(plan.filters.length > 0 ? { scope: describeWhere(plan, columns) } : {}),
+    outOf: rows.length,
   };
 }
 

@@ -3,20 +3,26 @@ import Link from "next/link";
 import { Copy, Eraser, LineChart, ListChecks, ShieldCheck, Space } from "lucide-react";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
-import { siteConfig } from "@/config/site";
-import { publicEnv } from "@/lib/env";
+import { absoluteUrl, jsonLdString, pageMetadata } from "@/lib/seo";
 import { HealthChecker } from "./health-checker";
 
 const title = "Free spreadsheet health check";
 const description =
   "Drop in an Excel or CSV file and get a free data quality score in seconds: duplicates, missing values, wrong formats, typos and extra spaces. No sign-up needed.";
 
-export const metadata: Metadata = {
-  metadataBase: new URL(publicEnv.appUrl),
-  title,
+export const metadata: Metadata = pageMetadata({ title, description, path: "/health-check" });
+
+/** The checker is a free tool in its own right, so it gets its own structured data. */
+const toolJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: title,
   description,
-  alternates: { canonical: "/health-check" },
-  openGraph: { type: "website", siteName: siteConfig.name, title: `${title} · ${siteConfig.name}`, description, url: "/health-check" },
+  url: absoluteUrl("/health-check"),
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web",
+  isAccessibleForFree: true,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 };
 
 const CHECKS = [
@@ -90,6 +96,7 @@ export default function HealthCheckPage() {
         </section>
       </main>
       <SiteFooter />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(toolJsonLd) }} />
     </>
   );
 }
