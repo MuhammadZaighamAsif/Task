@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { authorize, authorizeDataset, authorizeDatasetRead, badRequest, errorResponse, json, readJson } from "@/lib/data/http";
-import { deleteDataset, updateDataset } from "@/lib/data/store";
+import { deleteDataset, renameTab, updateDataset } from "@/lib/data/store";
 import { COLUMN_TYPES } from "@/lib/data/types";
 
 const patchSchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
+    /** The label of a tab (see renameTab); the spreadsheet's own name and address stay. */
+    tabName: z.string().trim().min(1).max(120).optional(),
     columns: z
       .array(z.object({
           key: z.string().min(1).max(60),
@@ -17,7 +19,7 @@ const patchSchema = z
       .max(100)
       .optional(),
   })
-  .refine((v) => v.name !== undefined || v.columns !== undefined, { message: "Nothing to update." });
+  .refine((v) => v.name !== undefined || v.columns !== undefined || v.tabName !== undefined, { message: "Nothing to update." });
 
 /** GET /api/datasets/[id] */
 export async function GET(_request: Request, ctx: RouteContext<"/api/datasets/[id]">) {
@@ -36,6 +38,10 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/datasets/[
   const parsed = patchSchema.safeParse(await readJson(request));
   if (!parsed.success) return badRequest("Send a new name and/or the list of columns with their names and types.");
   try {
+    if (parsed.data.tabName !== undefined) {
+      const dataset = await renameTab(found.supabase, { ownerId: found.viewer.user.id, datasetId: id, name: parsed.data.tabName });
+      return json({ dataset });
+    }
     const dataset = await updateDataset(found.supabase, {
       ownerId: found.viewer.user.id,
       datasetId: id,

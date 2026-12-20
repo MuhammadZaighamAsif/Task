@@ -27,6 +27,7 @@ import {
   StorageError,
 } from "./errors";
 import { isSlug, slugify, uniqueSlug } from "./slug";
+import { MAX_WORKBOOK_TABS, cleanTabName, tabDatasetName, tabNameTaken, workbookBaseName } from "./workbook";
 import {
   COLUMN_TYPES,
   PREVIEW_LIMIT,
@@ -182,9 +183,109 @@ export async function countDatasets(supabase: Db): Promise<number> {
 
 export async function deleteDataset(supabase: Db, id: string): Promise<void> {
   if (!isUuid(id)) throw new NotFoundError("We couldn't find that dataset.");
+  // Remember the workbook (if any) so a lone tab left behind becomes an ordinary spreadsheet. Tabs are a convenience: never block the delete.
+  const workbookId = await readWorkbook(supabase, id).then((w) => w?.id ?? null, () => null);
   const { data, error } = await supabase.from("datasets").delete().eq("id", id).select("id");
   if (error) fail("deleteDataset", error);
   if (!data || data.length === 0) throw new NotFoundError("We couldn't find that dataset.");
+  if (workbookId) {
+    try {
+      const left = await readTabs(supabase, workbookId);
+      if (left.length === 1) await supabase.from("datasets").update({ workbook_id: null }).eq("id", left[0].id);
+    } catch {
+      // The tab stays linked to a workbook of one, which looks the same as an ordinary sheet.
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Workbook tabs: add, rename (removing a tab is deleteDataset)
+// ---------------------------------------------------------------------------
+
+type TabRow = { id: string; name: string; tab_name: string | null; tab_position: number | null };
+type WorkbookTabRow = { id: string; label: string; position: number };
+
+/** Which workbook a spreadsheet belongs to, or null for an ordinary spreadsheet. Throws when the read fails. */
+async function readWorkbook(supabase: Db, datasetId: string): Promise<{ id: string; tabName: string | null; position: number } | null> {
+  const { data, error } = await supabase
+    .from("datasets")
+    .select("workbook_id, tab_name, tab_position")
+    .eq("id", datasetId)
+    .maybeSingle<{ workbook_id: string | null; tab_name: string | null; tab_position: number | null }>();
+  if (error) fail("read workbook", error);
+  return data?.workbook_id ? { id: data.workbook_id, tabName: data.tab_name, position: data.tab_position ?? 0 } : null;
+}
+
+/** The tabs of a workbook with their position, in tab order. Throws when the read fails. */
+async function readTabs(supabase: Db, workbookId: string): Promise<WorkbookTabRow[]> {
+  const { data, error } = await supabase
+    .from("datasets")
+    .select("id, name, tab_name, tab_position")
+    .eq("workbook_id", workbookId)
+    .order("tab_position", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error) fail("read tabs", error);
+  return ((data ?? []) as TabRow[]).map((row) => ({ id: row.id, label: row.tab_name?.trim() || row.name, position: row.tab_position ?? 0 }));
+}
+
+/**
+ * Adds an empty tab next to a spreadsheet. An ordinary spreadsheet becomes the first tab of a new workbook;
+ * a tab of an existing workbook gets the new one after the last. Each tab is its own spreadsheet underneath,
+ * so the caller checks the plan's spreadsheet limit first.
+ */
+export async function addTab(
+  supabase: Db,
+  args: { ownerId: string; datasetId: string; name: string; columns: Column[] },
+): Promise<{ id: string; slug: string; tabName: string }> {
+  const source = await getDataset(supabase, args.datasetId);
+  if (!source) throw new NotFoundError("We couldn't find that dataset.");
+  const tabName = cleanTabName(args.name);
+  if (!tabName) throw new PlanError("Give the tab a name.");
+
+  const own = await readWorkbook(supabase, source.id);
+  const existing = own ? await readTabs(supabase, own.id) : [{ id: source.id, label: source.name, position: 0 }];
+  if (existing.length >= MAX_WORKBOOK_TABS) throw new PlanError(`A workbook can have up to ${MAX_WORKBOOK_TABS} tabs.`);
+  if (tabNameTaken(existing, tabName)) throw new PlanError(`There is already a tab called "${tabName}". Choose a different name.`);
+
+  const workbookId = own?.id ?? randomUUID();
+  if (!own) {
+    const { error } = await supabase
+      .from("datasets")
+      .update({ workbook_id: workbookId, tab_name: source.name.slice(0, 120), tab_position: 0 })
+      .eq("id", source.id);
+    if (error) fail("start workbook", error);
+  }
+  const base = workbookBaseName(source.sourceFilename, source.name, own?.tabName);
+  const id = await createDatasetFromRows(supabase, {
+    ownerId: args.ownerId,
+    name: tabDatasetName(base, tabName),
+    sourceFilename: source.sourceFilename,
+    columns: args.columns,
+    rows: [],
+    summary: `Added the tab "${tabName}"`,
+    actor: "user",
+    workbook: { id: workbookId, tabName, position: Math.max(-1, ...existing.map((t) => t.position)) + 1 },
+  });
+  const created = await getDataset(supabase, id);
+  return { id, slug: created?.slug ?? "", tabName };
+}
+
+/**
+ * Renames a tab: the label on the tab strip and in My data. The spreadsheet's own name and web address stay as
+ * they are. A spreadsheet that is not part of a workbook has no tab, so its name changes instead.
+ */
+export async function renameTab(supabase: Db, args: { ownerId: string; datasetId: string; name: string }): Promise<DatasetSummary> {
+  const tabName = cleanTabName(args.name);
+  if (!tabName) throw new PlanError("Give the tab a name.");
+  const own = await readWorkbook(supabase, args.datasetId);
+  if (!own) return updateDataset(supabase, { ownerId: args.ownerId, datasetId: args.datasetId, name: tabName });
+  const tabs = await readTabs(supabase, own.id);
+  if (tabNameTaken(tabs, tabName, args.datasetId)) throw new PlanError(`There is already a tab called "${tabName}". Choose a different name.`);
+  const { error } = await supabase.from("datasets").update({ tab_name: tabName }).eq("id", args.datasetId);
+  if (error) fail("rename tab", error);
+  const updated = await getDataset(supabase, args.datasetId);
+  if (!updated) throw new NotFoundError("We couldn't find that dataset.");
+  return updated;
 }
 
 async function rowLimitFor(supabase: Db, ownerId: string): Promise<number> {

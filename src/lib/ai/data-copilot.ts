@@ -1,6 +1,7 @@
 import { siteConfig } from "@/config/site";
 import type { AiErrorKind, AiResult, AiTurn } from "@/lib/ai/gemini";
 import { isSchemaPlan } from "@/lib/data/types";
+import type { TabChange, TabInfo } from "@/lib/data/workbook";
 import type {
   ActionPlan,
   ActionPreview,
@@ -51,6 +52,8 @@ export type CopilotResponse = {
   /** Several answers in the order they were asked, each with its own sentence. */
   parts?: CopilotPart[];
   preview?: ActionPreview;
+  /** A proposed change to the workbook's tabs; nothing happens until the person confirms. */
+  tabChange?: TabChange;
   usage: { used: number; max: number };
 };
 
@@ -99,6 +102,8 @@ export type PromptInput = {
   today: string;
   /** Sheets the user chose to also use in this message, plus the other tabs of the same workbook (at most COPILOT_LIMITS.maxOtherSheets). */
   otherSheets?: readonly OtherSheetInput[];
+  /** The tabs of the open workbook, or just the open sheet when it has none besides itself. Lets the model add, rename or remove tabs. */
+  tabs?: readonly (TabInfo & { current?: boolean })[];
 };
 
 function otherSheetLines(sheets: readonly OtherSheetInput[]): string[] {
@@ -142,7 +147,7 @@ export function buildDataSystemPrompt(input: PromptInput): string {
     ...(input.otherSheets && input.otherSheets.length > 0 ? [...otherSheetLines(input.otherSheets), ""] : []),
     "You never see all the rows and you never calculate anything yourself. Describe what to compute and the system computes it, so every count, total or average the user sees is exact.",
     "",
-    "Reply with exactly ONE JSON object and nothing else. Choose one of these four shapes:",
+    "Reply with exactly ONE JSON object and nothing else. Choose one of these shapes:",
     "",
     '1. {"type":"answer","text":"..."} for explanations and help that need no data (how something works, how to clean a column, what a term means). Never state counts, totals or values from the table in an answer.',
     "",
@@ -154,6 +159,18 @@ export function buildDataSystemPrompt(input: PromptInput): string {
     '4. {"type":"multi","queries":[{"query":QueryPlan,"text":"..."}, ...],"action":{"plan":ActionPlan,"text":"..."},"more_changes":false} when the message contains MORE THAN ONE thing: several questions, or questions plus a change.',
     '   "queries" lists the questions in the order they were asked, each with its own QueryPlan and "text" written like shape 2. "action" is optional (leave it out when no change was asked). "more_changes" is optional.',
     "",
+    ...(input.tabs && input.tabs.length > 0
+      ? [
+          '5. {"type":"tab","change":TabChange,"text":"..."} when the user asks to add, rename or delete a TAB (a sheet of the workbook shown in the tab strip above the table). "text" is one short sentence without numbers. Nothing happens until the user confirms.',
+          '   TabChange = { "op": "add", "name": "<new tab name>", "columns": [ { "label": "<name>", "type": "text" | "number" | "currency" | "date" | "boolean" | "email" | "phone" | "url" } ] }  ("columns" is optional: leave it out when the user did not say which columns the tab needs; it starts with Name and Notes)',
+          '            | { "op": "rename", "tab": "<id of the tab>", "name": "<the new name>" }',
+          '            | { "op": "remove", "tab": "<id of the tab>" }  (deletes that tab and all its rows for good: use it only when the user clearly asks to delete or remove a tab)',
+          "   A tab is a whole sheet. Renaming a COLUMN or deleting ROWS is not a tab change. You can only add, rename or remove tabs this way; you cannot move rows between tabs except by copying (shape 3, copy_rows) from another tab.",
+          "   TABS (use the id):",
+          ...input.tabs.map((t) => `   - id "${t.id}", name "${truncate(t.label, 120)}", ${t.rowCount} rows${t.current ? " (the table open now)" : ""}`),
+          "",
+        ]
+      : []),
     "QueryPlan = {",
     '  "filters": [ { "column": "<key>", "op": "<op>", "value": <value> } ],  // may be empty to match all rows',
     '  "match": "all" | "any",',
@@ -217,6 +234,7 @@ export type RawIntent =
   | { type: "answer"; text: string }
   | { type: "query"; query: unknown; text: string }
   | { type: "action"; plan: unknown; text: string }
+  | { type: "tab"; change: unknown; text: string }
   | {
       type: "multi";
       /** At most COPILOT_LIMITS.maxQuestions; `dropped` counts the questions beyond that. */
@@ -313,10 +331,13 @@ export function parseIntent(raw: string): ParsedIntent {
     case "action":
       if (!isRecord(data.plan)) return { ok: false, error: 'An "action" needs a "plan" object (an ActionPlan).' };
       return { ok: true, intent: { type: "action", plan: data.plan, text } };
+    case "tab":
+      if (!isRecord(data.change)) return { ok: false, error: 'A "tab" reply needs a "change" object (a TabChange).' };
+      return { ok: true, intent: { type: "tab", change: data.change, text } };
     case "multi":
       return parseMulti(data);
     default:
-      return { ok: false, error: 'The "type" must be "answer", "query", "action" or "multi".' };
+      return { ok: false, error: 'The "type" must be "answer", "query", "action", "tab" or "multi".' };
   }
 }
 
@@ -333,6 +354,7 @@ export type ValidatedIntent =
   | { type: "answer"; text: string }
   | { type: "query"; query: AnyQuery; text: string }
   | { type: "action"; plan: ActionPlan | CopyRowsPlan; text: string }
+  | { type: "tab"; change: TabChange; text: string }
   | {
       type: "multi";
       queries: ValidatedQuestion[];
@@ -355,6 +377,8 @@ type Validators = {
   validateCopy?: Validator<CopyRowsPlan>;
   /** Absent when no other sheet is selected: a compare plan is then rejected. */
   validateCompare?: Validator<ComparePlan>;
+  /** Absent when tabs are not offered (a "tab" reply is then rejected). */
+  validateTab?: Validator<TabChange>;
 };
 
 /** The turns for a retry: what the model said, then why it can't be used. */
@@ -435,6 +459,11 @@ function validateIntent(
     case "action": {
       const checked = validateAnyAction(intent.plan, v);
       return checked.ok ? { ok: true, intent: { type: "action", plan: checked.plan, text: intent.text } } : checked;
+    }
+    case "tab": {
+      if (!v.validateTab) return { ok: false, error: 'Tabs cannot be changed here. Use an "answer" instead.' };
+      const checked = v.validateTab(intent.change);
+      return checked.ok ? { ok: true, intent: { type: "tab", change: checked.plan, text: intent.text } } : checked;
     }
     case "multi": {
       const queries: ValidatedQuestion[] = [];

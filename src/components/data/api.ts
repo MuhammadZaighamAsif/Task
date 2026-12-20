@@ -141,9 +141,14 @@ export function getDatasetSummary(id: string): Promise<DatasetSummary> {
 
 export async function updateDataset(
   id: string,
-  patch: { name?: string; columns?: Column[] },
+  patch: { name?: string; tabName?: string; columns?: Column[] },
 ): Promise<DatasetSummary> {
   return (await request<{ dataset: DatasetSummary }>(base(id), jsonInit("PATCH", patch))).dataset;
+}
+
+/** Add an empty tab next to a spreadsheet (which becomes the first tab of a workbook if it was on its own). */
+export async function addTab(id: string, input: { name: string; columns?: { label: string; type: ColumnType }[] }): Promise<{ id: string; slug: string; tabName: string }> {
+  return (await request<{ tab: { id: string; slug: string; tabName: string } }>(`${base(id)}/tabs`, jsonInit("POST", input))).tab;
 }
 
 export function deleteDataset(id: string): Promise<{ ok: true }> {

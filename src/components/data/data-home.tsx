@@ -166,6 +166,10 @@ export function DataHome({
               setDatasets((current) => current.map((d) => (d.id === updated.id ? { ...d, name: updated.name, updatedAt: updated.updatedAt } : d)));
               router.refresh();
             }}
+            onTabRenamed={(id, name) => {
+              setDatasets((current) => current.map((d) => (d.id === id && d.workbook ? { ...d, workbook: { ...d.workbook, tabName: name } } : d)));
+              router.refresh();
+            }}
             onDeleted={(id) => {
               setDatasets((current) => current.filter((d) => d.id !== id));
               router.refresh();
