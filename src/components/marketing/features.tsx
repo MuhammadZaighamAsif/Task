@@ -212,11 +212,12 @@ export function Features() {
               <li
                 key={feature.id}
                 className={cn(
-                  "flex flex-col rounded-2xl border border-border bg-card p-5 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-6",
+                  "sp-reveal group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-6",
                   wide && "md:col-span-2",
                 )}
               >
-                <span className="grid size-10 place-items-center rounded-lg border border-border bg-muted/60 text-foreground">
+                <span aria-hidden="true" className="pointer-events-none absolute -top-16 -right-16 size-40 rounded-full bg-primary/10 opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-100 motion-reduce:transition-none" />
+                <span className="grid size-11 place-items-center rounded-xl border border-primary/15 bg-gradient-to-br from-primary/15 to-chart-3/15 text-primary shadow-sm dark:text-foreground">
                   <Icon className="size-5" aria-hidden="true" />
                 </span>
                 <h3 className="mt-4 text-lg font-semibold tracking-tight text-foreground">{feature.title}</h3>

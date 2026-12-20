@@ -8,6 +8,8 @@ import { Features } from "@/components/marketing/features";
 import { Hero } from "@/components/marketing/hero";
 import { HowItWorks } from "@/components/marketing/how-it-works";
 import { PricingTeaser } from "@/components/marketing/pricing-teaser";
+import { SheetMarquee } from "@/components/marketing/sheet-marquee";
+import { StatsBand } from "@/components/marketing/stats-band";
 import { StickyCta } from "@/components/marketing/sticky-cta";
 import { Trust } from "@/components/marketing/trust";
 import { UseCases } from "@/components/marketing/use-cases";
@@ -42,6 +44,8 @@ export default function HomePage() {
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
         <Hero />
+        <SheetMarquee />
+        <StatsBand />
         <Comparison />
         <HowItWorks />
         <Features />

@@ -31,7 +31,10 @@ const PIPELINE = ["You ask", "The AI writes a plan", "Code checks and calculates
 
 export function Trust() {
   return (
-    <section id="control" aria-labelledby="trust-heading" className="scroll-mt-16 border-b border-border bg-muted/30">
+    <section id="control" aria-labelledby="trust-heading" className="dark relative isolate scroll-mt-16 overflow-hidden border-b border-border bg-background text-foreground">
+      {/* This band is always dark, whatever the site theme, to break up the page. */}
+      <div aria-hidden="true" className="pointer-events-none absolute -top-32 left-1/2 -z-10 size-[44rem] -translate-x-1/2 rounded-full bg-primary/25 blur-3xl" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 opacity-40 [background-image:linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] [background-size:3.5rem_3.5rem] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_0%,black,transparent)]" />
       <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
         <SectionHeading
           id="trust-heading"
@@ -47,7 +50,7 @@ export function Trust() {
           {PIPELINE.map((step, index) => (
             <li
               key={step}
-              className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground"
+              className="flex items-center gap-3 rounded-xl border border-border bg-card/70 px-4 py-3 backdrop-blur text-sm font-medium text-foreground"
             >
               <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-muted-foreground tabular-nums">
                 {index + 1}
@@ -59,8 +62,8 @@ export function Trust() {
 
         <ul className="mt-6 grid gap-4 sm:gap-6 md:grid-cols-2">
           {POINTS.map(({ icon: Icon, title, description }) => (
-            <li key={title} className="flex gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
-              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary dark:text-foreground">
+            <li key={title} className="sp-reveal flex gap-4 rounded-2xl border border-border bg-card/70 p-5 backdrop-blur sm:p-6">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/20 text-primary-foreground ring-1 ring-primary/30">
                 <Icon className="size-5" aria-hidden="true" />
               </span>
               <div className="min-w-0">
