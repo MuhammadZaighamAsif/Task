@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Minimize2,
   MoreHorizontal,
+  Share2,
   Plus,
   Rows3,
   Search,
@@ -79,6 +80,7 @@ import { DeleteColumnDialog } from "./delete-column-dialog";
 import { carriedFullscreen, clearCarriedFullscreen } from "./fullscreen-carry";
 import { WorkbookTabs } from "./workbook-tabs";
 import { ChartsSheet } from "./charts-sheet";
+import { ShareDialog } from "./share-dialog";
 import { ColumnDialog, NEW_COLUMN, type ColumnDialogState, type ColumnSave } from "./column-dialog";
 import { DataTable } from "./data-table";
 import { EditableName } from "./editable-name";
@@ -163,6 +165,7 @@ export function DatasetManager({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [healthOpen, setHealthOpen] = useState(false);
   const [chartsOpen, setChartsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [columnDialog, setColumnDialog] = useState<ColumnDialogState>(null);
   const [historyToken, setHistoryToken] = useState(0);
   const [flagged, setFlagged] = useState<Flagged | null>(null);
@@ -692,6 +695,10 @@ export function DatasetManager({
           <BarChart3 aria-hidden="true" />
           Charts
         </DropdownMenuItem>
+        <DropdownMenuItem className={cn("min-h-11 sm:min-h-9", !fullscreen && "sm:hidden")} onClick={() => setShareOpen(true)}>
+          <Share2 aria-hidden="true" />
+          Share link
+        </DropdownMenuItem>
         <DropdownMenuItem className={cn("min-h-11 sm:min-h-9", !fullscreen && "sm:hidden")} onClick={() => setHealthOpen(true)}>
           <Stethoscope aria-hidden="true" />
           Health check
@@ -788,6 +795,10 @@ export function DatasetManager({
               <Button variant="outline" onClick={() => setChartsOpen(true)} className="hidden h-11 gap-1.5 sm:inline-flex sm:h-9">
                 <BarChart3 aria-hidden="true" />
                 Charts
+              </Button>
+              <Button variant="outline" onClick={() => setShareOpen(true)} className="hidden h-11 gap-1.5 sm:inline-flex sm:h-9">
+                <Share2 aria-hidden="true" />
+                Share
               </Button>
               <Button variant="outline" onClick={() => setHealthOpen(true)} className="hidden h-11 gap-1.5 sm:inline-flex sm:h-9">
                 <Stethoscope aria-hidden="true" />
@@ -967,6 +978,7 @@ export function DatasetManager({
         onUpgrade={(reason) => openFor(reason, returnTo)}
       />
       <ChartsSheet datasetId={id} open={chartsOpen} onOpenChange={setChartsOpen} />
+      <ShareDialog datasetId={id} open={shareOpen} onOpenChange={setShareOpen} />
       <HealthSheet
         plan={plan}
         datasetId={id}

@@ -235,3 +235,19 @@ export type ChartSuggestions = { charts: ChartCardData[]; ai: boolean; note: str
 export async function fetchChartSuggestions(id: string, mode: "auto" | "full" = "full"): Promise<ChartSuggestions> {
   return request<ChartSuggestions>(`${base(id)}/charts${mode === "auto" ? "?mode=auto" : ""}`, { method: "POST" });
 }
+
+/* ------------------------------ Share link ------------------------------ */
+
+export type ShareStatus = { shared: false } | { shared: true; path: string };
+
+export function fetchShare(id: string): Promise<ShareStatus> {
+  return request<ShareStatus>(`${base(id)}/share`, { cache: "no-store" });
+}
+
+export function enableShare(id: string): Promise<ShareStatus> {
+  return request<ShareStatus>(`${base(id)}/share`, { method: "POST" });
+}
+
+export function disableShare(id: string): Promise<ShareStatus> {
+  return request<ShareStatus>(`${base(id)}/share`, { method: "DELETE" });
+}
