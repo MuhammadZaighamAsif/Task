@@ -116,13 +116,20 @@ const DIMS = {
   large: { W: 760, H: 400, margin: { left: 60, right: 16, top: 26, bottom: 52 }, font: 13, column: 56, ticks: 5 },
 } as const;
 
-function labelIndexes(count: number, large: boolean): number[] {
-  if (count <= (large ? 12 : 6)) return Array.from({ length: count }, (_, i) => i);
-  const step = Math.ceil((count - 1) / (large ? 8 : 4));
+/**
+ * Which labels to print under the axis. Every label is kept when they all fit side by side; otherwise every
+ * n-th one is kept, with n chosen from the longest label's width so that two printed labels never touch.
+ */
+function labelIndexes(labels: string[], slot: number, font: number): number[] {
+  const count = labels.length;
+  const longest = labels.reduce((max, text) => Math.max(max, text.length), 1);
+  const needed = longest * font * 0.62 + font * 1.8; // estimated width of the longest label, plus a gap
+  const step = Math.max(1, Math.ceil(needed / slot));
+  if (step === 1) return Array.from({ length: count }, (_, i) => i);
   const out: number[] = [];
   for (let i = 0; i < count; i += step) out.push(i);
   const last = count - 1;
-  if (last - out[out.length - 1] >= step) out.push(last);
+  if ((last - out[out.length - 1]) * slot >= needed) out.push(last);
   return out;
 }
 
@@ -223,7 +230,7 @@ function Series({ spec, size, hover, at }: Handlers & { spec: ChartSpec; size: C
         <rect key={`hit-${p.label}-${i}`} x={cx(i) - slot / 2} y={m.top} width={slot} height={plotH} fill="transparent" onPointerEnter={at(i)} onPointerMove={at(i)} />
       ))}
 
-      {labelIndexes(points.length, large).map((i) => {
+      {labelIndexes(categorical ? points.map((p) => wrapLabel(p.label, 11)[0]) : points.map((p) => p.label), slot, font).map((i) => {
         const x = cx(i);
         const edge = large ? 40 : 30;
         const anchor = x < m.left + edge ? "start" : x > W - m.right - edge ? "end" : "middle";

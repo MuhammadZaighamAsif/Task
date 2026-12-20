@@ -33,6 +33,7 @@ export const PRIVATE_PATHS: readonly string[] = [
   "/dashboard",
   "/admin",
   "/api/",
+  "/s/",
   "/auth/",
   "/checkout",
   "/billing/",
