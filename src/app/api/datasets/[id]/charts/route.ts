@@ -17,7 +17,7 @@ export const maxDuration = 60;
 
 const AI_TIMEOUT_MS = 15_000;
 
-type ChartCard = { id: string; title: string; reason: string; source: ChartSuggestion["source"]; result: QueryResult };
+type ChartCard = { id: string; title: string; reason: string; source: ChartSuggestion["source"]; plan: ChartSuggestion["plan"]; result: QueryResult };
 
 /**
  * POST /api/datasets/[id]/charts: the charts that help most for this sheet.
@@ -84,7 +84,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/datasets/[i
       const result = runQuery(rows, dataset.columns, suggestion.plan);
       // One bar, or nothing, is not a chart.
       if (result.kind !== "groups" || result.groups.length < 2) continue;
-      charts.push({ id: suggestion.id, title: suggestion.title, reason: suggestion.reason, source: suggestion.source, result });
+      charts.push({ id: suggestion.id, title: suggestion.title, reason: suggestion.reason, source: suggestion.source, plan: suggestion.plan, result });
     }
 
     return json({
