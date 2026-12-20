@@ -24,16 +24,16 @@ export function PricingTeaser() {
   const { free, pro } = siteConfig.plans;
 
   return (
-    <section id="pricing" aria-labelledby="pricing-teaser-heading" className="scroll-mt-16 border-b border-border bg-muted/30">
-      <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+    <section id="pricing" aria-labelledby="pricing-teaser-heading" className="sp-page scroll-mt-16 border-b border-border">
+      <div className="mx-auto w-full max-w-6xl sp-frame px-4 sm:px-6">
         <SectionHeading
           id="pricing-teaser-heading"
           eyebrow="Pricing"
-          title="Start free. Upgrade when your data grows."
-          description="Try SheetPilot on one spreadsheet at no cost, with no card. Move to Pro when you need more sheets, more rows and more AI messages."
+          title="Start free."
+          tail="Upgrade when your data grows."
         />
-        <div className="mx-auto mt-10 grid max-w-4xl gap-4 sm:mt-14 sm:gap-6 md:grid-cols-2">
-          <div className="flex flex-col rounded-2xl border border-border bg-card p-5 sm:p-8">
+        <div className="mx-auto mt-10 grid max-w-4xl gap-4 sm:mt-10 sm:gap-6 md:grid-cols-2">
+          <div className="flex flex-col rounded-2xl border sp-tone tone-slate p-5 shadow-card sm:p-7">
             <h3 className="text-lg font-semibold text-foreground">{free.name}</h3>
             <p className="mt-1 text-base text-muted-foreground sm:text-sm">{free.description}</p>
             <p className="mt-5 flex items-baseline gap-1">
@@ -48,7 +48,7 @@ export function PricingTeaser() {
               Get started free
             </Link>
           </div>
-          <div className="relative flex flex-col rounded-2xl border border-primary bg-card p-5 shadow-lg shadow-primary/10 ring-1 ring-primary sm:p-8">
+          <div className="relative flex flex-col rounded-2xl border border-primary bg-card p-5 shadow-lg shadow-primary/10 ring-1 ring-primary sm:p-7">
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-lg font-semibold text-foreground">{pro.name}</h3>
               <Badge variant="secondary">{PRICING.yearly.note} yearly</Badge>

@@ -190,56 +190,6 @@ html[data-sheet-fullscreen] [data-copilot-fab][aria-expanded="false"] {
   display: none;
 }
 
-/* Landing page: slow-drifting colour glows behind the hero, and gradient text. Motion is off for visitors who ask for less. */
-@keyframes sp-drift-a {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(3rem, 2rem, 0) scale(1.12); }
-}
-@keyframes sp-drift-b {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(-3rem, 2.5rem, 0) scale(1.08); }
-}
-@keyframes sp-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-.sp-aurora-a, .sp-aurora-b, .sp-float { will-change: transform; }
-@media (prefers-reduced-motion: no-preference) {
-  .sp-aurora-a { animation: sp-drift-a 18s ease-in-out infinite; }
-  .sp-aurora-b { animation: sp-drift-b 22s ease-in-out infinite; }
-  .sp-float { animation: sp-float 6s ease-in-out infinite; }
-  .sp-float-late { animation-delay: -3s; }
-}
-.sp-text-gradient {
-  background-image: linear-gradient(100deg, var(--primary), var(--chart-2) 40%, var(--chart-3) 60%, var(--primary));
-  background-size: 220% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-@keyframes sp-shimmer {
-  to { background-position: -220% center; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .sp-text-gradient { animation: sp-shimmer 9s linear infinite; }
-}
-
-/* A slowly turning gradient edge around the hero preview. Where @property is unsupported it stays a static gradient. */
-@property --sp-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-@keyframes sp-spin {
-  to { --sp-angle: 360deg; }
-}
-.sp-glow-border {
-  background: conic-gradient(from var(--sp-angle), transparent 0 55%, var(--primary) 75%, var(--chart-3) 90%, transparent 100%);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .sp-glow-border { animation: sp-spin 7s linear infinite; }
-}
-
 /* Cards fade up as they scroll into view. Only in browsers with scroll-driven animations; elsewhere they are simply visible. */
 @keyframes sp-reveal {
   from { opacity: 0; transform: translateY(28px) scale(0.98); }
@@ -255,7 +205,50 @@ html[data-sheet-fullscreen] [data-copilot-fab][aria-expanded="false"] {
   }
 }
 
-/* Marquee of sheet types. The second copy only exists to make the loop seamless, so it is hidden when motion is reduced. */
+/* Hero answer card: three examples, 5s each, cross-fading. Reduced motion shows the first one only. */
+@keyframes sp-slide {
+  0% { opacity: 0; transform: translateY(8px); }
+  3%, 30% { opacity: 1; transform: none; }
+  33.3%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes sp-dot {
+  0%, 33.2% { background-color: var(--primary); width: 1.25rem; }
+  33.3%, 100% { background-color: var(--border); width: 0.375rem; }
+}
+.sp-dot { transition: width 0.3s; }
+@media (prefers-reduced-motion: no-preference) {
+  .sp-slide { animation: sp-slide 15s ease-out infinite both; }
+  .sp-dot { animation: sp-dot 15s linear infinite both; }
+  /* Negative delays start each item part-way through the cycle, so none sits in its first keyframe while waiting. */
+  .sp-slide-2, .sp-dot-2 { animation-delay: -10s; }
+  .sp-slide-3, .sp-dot-3 { animation-delay: -5s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-slide-2, .sp-slide-3 { visibility: hidden; }
+  .sp-dot-1 { background-color: var(--primary); width: 1.25rem; }
+}
+
+/* Feature showcase: the visual fades in when a tab changes. */
+@keyframes sp-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sp-fade-in { animation: sp-fade-in 0.35s ease-out both; }
+}
+
+/* Landing sections are one frame each: comfortable padding, which shrinks on short laptop screens so the whole
+   section still fits on one screen. */
+.sp-frame { padding-block: 4rem; }
+@media (min-width: 640px) {
+  .sp-frame { padding-block: 5rem; }
+}
+@media (min-width: 640px) and (max-height: 820px) {
+  .sp-frame { padding-block: 2rem; }
+}
+
+/* Business marquee: each row loops seamlessly (the second copy exists only for that), the second row runs the other
+   way. It pauses on hover; with reduced motion the rows sit still, wrap, and drop the copy. */
 @keyframes sp-marquee {
   to { transform: translateX(calc(-50% - 0.375rem)); }
 }
@@ -265,10 +258,51 @@ html[data-sheet-fullscreen] [data-copilot-fab][aria-expanded="false"] {
   gap: 0.75rem;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .sp-marquee-track { animation: sp-marquee 46s linear infinite; }
+  .sp-marquee-track { animation: sp-marquee 60s linear infinite; }
+  .sp-marquee-reverse { animation-direction: reverse; animation-duration: 66s; }
   .sp-marquee:hover .sp-marquee-track { animation-play-state: paused; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sp-marquee-track { width: auto; flex-wrap: wrap; justify-content: center; }
+  .sp-marquee-track { width: auto; flex-wrap: wrap; justify-content: center; padding-inline: 1rem; }
   .sp-marquee-dup { display: none; }
 }
+
+/* Feature showcase autoplay: the active tab's bar fills over one step; when it finishes the next tab opens. */
+@keyframes sp-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.sp-progress {
+  transform-origin: left;
+  animation: sp-progress 3.5s linear both;
+}
+
+/* Landing cards, in the style of Linear, Supabase and Stripe: the page is a clearly separate grey (.sp-page), cards sit
+   on it in the card colour with a hairline border and a soft shadow, and colour is kept for the icon chip. Put .sp-tone
+   and a .tone-* class on a card. In dark mode the page stays dark and the card is one step lighter. */
+.sp-page { background-color: oklch(0.965 0.004 255); }
+.dark .sp-page { background-color: transparent; }
+.sp-tone {
+  background-color: var(--card);
+  border-color: oklch(0.1 0 0 / 0.09);
+  box-shadow: 0 1px 2px oklch(0.2 0.02 255 / 0.05), 0 8px 24px -12px oklch(0.2 0.02 255 / 0.12);
+}
+.dark .sp-tone {
+  border-color: oklch(1 0 0 / 0.1);
+  box-shadow: none;
+}
+.sp-tone-chip { background-color: var(--t-solid); color: #fff; }
+.dark .sp-tone-chip { color: oklch(0.18 0.02 260); }
+.sp-tone-text { color: var(--t-solid); }
+.tone-blue { --t-solid: oklch(0.55 0.18 258); }
+.tone-green { --t-solid: oklch(0.56 0.13 160); }
+.tone-amber { --t-solid: oklch(0.64 0.15 62); }
+.tone-violet { --t-solid: oklch(0.54 0.2 295); }
+.tone-rose { --t-solid: oklch(0.58 0.19 15); }
+.tone-slate { --t-solid: oklch(0.45 0.02 260); }
+.dark .tone-blue { --t-solid: oklch(0.72 0.14 258); }
+.dark .tone-green { --t-solid: oklch(0.74 0.14 160); }
+.dark .tone-amber { --t-solid: oklch(0.78 0.14 75); }
+.dark .tone-violet { --t-solid: oklch(0.72 0.16 295); }
+.dark .tone-rose { --t-solid: oklch(0.74 0.15 15); }
+.dark .tone-slate { --t-solid: oklch(0.7 0.02 260); }

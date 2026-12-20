@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SignedOutToast } from "@/components/auth/signed-out-toast";
 import { Comparison } from "@/components/marketing/comparison";
+import { ChangesShowcase } from "@/components/marketing/changes-showcase";
 import { CtaBand } from "@/components/marketing/cta-band";
 import { Faq } from "@/components/marketing/faq";
 import { Features } from "@/components/marketing/features";
 import { Hero } from "@/components/marketing/hero";
 import { HowItWorks } from "@/components/marketing/how-it-works";
 import { PricingTeaser } from "@/components/marketing/pricing-teaser";
-import { SheetMarquee } from "@/components/marketing/sheet-marquee";
-import { StatsBand } from "@/components/marketing/stats-band";
+import { BusinessMarquee } from "@/components/marketing/business-marquee";
 import { StickyCta } from "@/components/marketing/sticky-cta";
 import { Trust } from "@/components/marketing/trust";
 import { UseCases } from "@/components/marketing/use-cases";
@@ -44,11 +44,11 @@ export default function HomePage() {
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
         <Hero />
-        <SheetMarquee />
-        <StatsBand />
+        <BusinessMarquee />
+        <ChangesShowcase />
+        <Features />
         <Comparison />
         <HowItWorks />
-        <Features />
         <Trust />
         <UseCases />
         <PricingTeaser />

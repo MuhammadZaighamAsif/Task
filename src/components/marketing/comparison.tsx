@@ -46,31 +46,31 @@ const ROWS: readonly Row[] = [
 
 export function Comparison() {
   return (
-    <section id="why" aria-labelledby="why-heading" className="scroll-mt-16 border-b border-border">
-      <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+    <section id="why" aria-labelledby="why-heading" className="sp-page scroll-mt-16 border-b border-border">
+      <div className="mx-auto w-full max-w-6xl sp-frame px-4 sm:px-6">
         <SectionHeading
           id="why-heading"
           eyebrow="Why not just"
-          title="Three ways to get answers from a spreadsheet"
-          description="Each approach has its place. Here is how they compare when your spreadsheet is how you run the business."
+          title="Three ways to get answers."
+          tail="Only one is exact and undoable."
         />
 
         {/* Table from md up. */}
-        <div className="mt-10 hidden overflow-hidden rounded-2xl border border-border bg-card md:block">
+        <div className="mt-10 hidden overflow-hidden rounded-2xl border sp-tone tone-slate shadow-card md:block">
           <table className="w-full table-fixed border-collapse text-left text-sm">
             <caption className="sr-only">Comparison of doing it by hand, using a general-purpose chatbot and using {siteConfig.name}</caption>
             <thead>
               <tr className="border-b border-border">
-                <th scope="col" className="w-[22%] px-5 py-4 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                <th scope="col" className="w-[22%] px-5 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                   What you need
                 </th>
-                <th scope="col" className="px-5 py-4 font-semibold text-foreground">
+                <th scope="col" className="px-5 py-3 font-semibold text-foreground">
                   By hand in a spreadsheet
                 </th>
-                <th scope="col" className="px-5 py-4 font-semibold text-foreground">
+                <th scope="col" className="px-5 py-3 font-semibold text-foreground">
                   Pasting into a general chatbot
                 </th>
-                <th scope="col" className="bg-primary/5 px-5 py-4 font-semibold text-foreground">
+                <th scope="col" className="bg-primary/5 px-5 py-3 font-semibold text-foreground">
                   {siteConfig.name}
                 </th>
               </tr>
@@ -78,12 +78,12 @@ export function Comparison() {
             <tbody className="divide-y divide-border">
               {ROWS.map((row) => (
                 <tr key={row.criterion} className="align-top">
-                  <th scope="row" className="px-5 py-4 font-medium text-foreground">
+                  <th scope="row" className="px-5 py-3 font-medium text-foreground">
                     {row.criterion}
                   </th>
-                  <td className="px-5 py-4 leading-relaxed text-muted-foreground">{row.byHand}</td>
-                  <td className="px-5 py-4 leading-relaxed text-muted-foreground">{row.chatbot}</td>
-                  <td className="bg-primary/5 px-5 py-4 leading-relaxed text-foreground">
+                  <td className="px-5 py-3 leading-snug text-muted-foreground">{row.byHand}</td>
+                  <td className="px-5 py-3 leading-snug text-muted-foreground">{row.chatbot}</td>
+                  <td className="bg-primary/5 px-5 py-3 leading-snug text-foreground">
                     <span className="flex gap-2">
                       <Check className="mt-0.5 size-4 shrink-0 text-primary dark:text-chart-1" aria-hidden="true" />
                       <span>{row.product}</span>
@@ -98,7 +98,7 @@ export function Comparison() {
         {/* One card per need on phones, so nothing is squeezed or scrolls sideways. */}
         <ul className="mt-8 grid gap-4 md:hidden">
           {ROWS.map((row) => (
-            <li key={row.criterion} className="rounded-xl border border-border bg-card p-4">
+            <li key={row.criterion} className="rounded-xl border sp-tone tone-slate p-4 shadow-card">
               <h3 className="text-base font-semibold text-foreground">{row.criterion}</h3>
               <dl className="mt-3 space-y-3 text-base">
                 <Answer term="By hand" value={row.byHand} />

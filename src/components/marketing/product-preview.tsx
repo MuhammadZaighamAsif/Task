@@ -224,16 +224,11 @@ export function ProductPreview() {
       className="relative mx-auto w-full max-w-5xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl shadow-primary/10 select-none"
     >
       <style>{ANIMATION_CSS}</style>
-      <div className="flex items-center gap-1.5 border-b border-border bg-muted/50 px-3 py-2.5 sm:px-4 sm:py-3">
-        <span className="size-2.5 rounded-full bg-border" />
-        <span className="size-2.5 rounded-full bg-border" />
-        <span className="size-2.5 rounded-full bg-border" />
-        <span className="mx-auto flex h-6 w-56 max-w-[55%] items-center justify-center rounded-md bg-background/80 text-[0.6875rem] text-muted-foreground ring-1 ring-border">
-          invoices.xlsx
-        </span>
-      </div>
-      <div className="grid gap-3 bg-muted/30 p-3 sm:p-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-5 lg:p-6">
-        <SheetTable />
+      <div className="sp-page grid gap-3 p-3 sm:p-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-4 lg:p-5">
+        {/* Phones show the assistant alone so the preview fits on one screen; the table joins from sm up. */}
+        <div className="hidden sm:block">
+          <SheetTable />
+        </div>
         <Assistant />
       </div>
     </div>

@@ -1,9 +1,14 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
+/**
+ * Section heading in the pricing page's style. `title` is the point in one line; `tail` continues it in muted text
+ * at the same size, so the message lands in a single read. `description` is an optional smaller line below.
+ */
 export function SectionHeading({
   eyebrow,
   title,
+  tail,
   description,
   className,
   align = "center",
@@ -11,29 +16,24 @@ export function SectionHeading({
 }: {
   eyebrow?: string;
   title: string;
+  tail?: string;
   description?: ReactNode;
   className?: string;
   align?: "center" | "left";
   id?: string;
 }) {
   return (
-    <div className={cn("max-w-2xl", align === "center" && "mx-auto text-center", className)}>
-      {eyebrow ? (
-        <p className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold tracking-wider text-primary uppercase dark:text-foreground/80">
-          <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-          {eyebrow}
-        </p>
-      ) : null}
+    <div className={cn("max-w-4xl", align === "center" && "mx-auto text-center", className)}>
+      {eyebrow ? <p className="text-sm font-medium text-primary">{eyebrow}</p> : null}
       <h2
         id={id}
-        className="mt-2 text-2xl font-semibold tracking-tight text-balance text-foreground sm:text-4xl"
+        className="mt-3 text-3xl leading-[1.15] font-semibold tracking-tight text-balance text-foreground sm:text-4xl"
       >
         {title}
+        {tail ? <span className="text-muted-foreground"> {tail}</span> : null}
       </h2>
       {description ? (
-        <p className="mx-auto mt-3 max-w-prose text-base text-pretty text-muted-foreground sm:mt-4 sm:text-lg">
-          {description}
-        </p>
+        <p className="mx-auto mt-4 max-w-prose text-base text-pretty text-muted-foreground sm:text-lg">{description}</p>
       ) : null}
     </div>
   );
