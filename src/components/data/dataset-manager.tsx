@@ -18,6 +18,7 @@ import {
   Maximize2,
   MessageSquare,
   Minimize2,
+  BellRing,
   MoreHorizontal,
   Share2,
   Plus,
@@ -80,6 +81,7 @@ import { DeleteColumnDialog } from "./delete-column-dialog";
 import { carriedFullscreen, clearCarriedFullscreen } from "./fullscreen-carry";
 import { WorkbookTabs } from "./workbook-tabs";
 import { ChartsSheet } from "./charts-sheet";
+import { AlertsBanner, AlertsSheet } from "./alerts-sheet";
 import { PinnedCharts } from "./pinned-charts";
 import { ShareDialog } from "./share-dialog";
 import { ColumnDialog, NEW_COLUMN, type ColumnDialogState, type ColumnSave } from "./column-dialog";
@@ -167,6 +169,7 @@ export function DatasetManager({
   const [healthOpen, setHealthOpen] = useState(false);
   const [chartsOpen, setChartsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [columnDialog, setColumnDialog] = useState<ColumnDialogState>(null);
   const [historyToken, setHistoryToken] = useState(0);
   const [flagged, setFlagged] = useState<Flagged | null>(null);
@@ -704,6 +707,10 @@ export function DatasetManager({
           <Stethoscope aria-hidden="true" />
           Health check
         </DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11 sm:min-h-9" onClick={() => setAlertsOpen(true)}>
+          <BellRing aria-hidden="true" />
+          Alerts
+        </DropdownMenuItem>
         <DropdownMenuItem className="min-h-11 sm:min-h-9" onClick={() => setHistoryOpen(true)}>
           <History aria-hidden="true" />
           History and undo
@@ -841,6 +848,7 @@ export function DatasetManager({
 
       <WorkbookTabs tabs={tabs} current={{ id, slug: dataset.slug, name: dataset.name, rowCount: dataset.rowCount }} />
 
+      {fullscreen ? null : <AlertsBanner datasetId={id} onOpen={() => setAlertsOpen(true)} />}
       {fullscreen ? null : <PinnedCharts datasetId={id} />}
 
       <FilterChips columns={columns} chips={table.chips} match={table.match} onRemove={table.removeChip} onClear={table.clearFilters} />
@@ -982,6 +990,7 @@ export function DatasetManager({
       />
       <ChartsSheet datasetId={id} open={chartsOpen} onOpenChange={setChartsOpen} />
       <ShareDialog datasetId={id} open={shareOpen} onOpenChange={setShareOpen} />
+      <AlertsSheet datasetId={id} columns={columns} open={alertsOpen} onOpenChange={setAlertsOpen} />
       <HealthSheet
         plan={plan}
         datasetId={id}

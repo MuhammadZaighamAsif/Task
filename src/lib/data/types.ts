@@ -165,6 +165,8 @@ export type QueryResult =
       valueColumn?: ResultColumn;
       /** Only count and sum can be added together into an "Other" bar. */
       fn?: AggregateFn;
+      /** The question this chart answers (filters and grouping), so it can be pinned to the sheet. */
+      plan?: QueryPlan;
       /** Matching rows left out because their value isn't a number (see the "value" result). */
       skipped?: number;
       /** Rows that matched the filters, and rows in the table (absent in results saved earlier). */
