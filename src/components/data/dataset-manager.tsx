@@ -71,6 +71,7 @@ import {
 import { datasetPath } from "@/lib/data/slug";
 import { SheetTips } from "./sheet-tips";
 import { DeleteColumnDialog } from "./delete-column-dialog";
+import { carriedFullscreen, clearCarriedFullscreen } from "./fullscreen-carry";
 import { WorkbookTabs } from "./workbook-tabs";
 import { ColumnDialog, NEW_COLUMN, type ColumnDialogState } from "./column-dialog";
 import { DataTable } from "./data-table";
@@ -105,7 +106,11 @@ export function DatasetManager({
   const [dataset, setDataset] = useState(initial);
   const table = useDatasetRows(id, dataset.columns, initialRows);
   const [columnToDelete, setColumnToDelete] = useState<Column | null>(null);
-  const [fullscreen, setFullscreen] = useState(false);
+  // Arriving from another tab of the workbook while in full screen: stay in full screen.
+  const [fullscreen, setFullscreen] = useState(carriedFullscreen);
+  useEffect(() => {
+    clearCarriedFullscreen();
+  }, []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // Typed-but-unsaved cell edits (see draft-edits.ts). `draftsRef` always holds the latest, for key handlers.
   const [draftState, setDraftState] = useState<DraftState>(EMPTY_DRAFTS);

@@ -1,7 +1,10 @@
+"use client";
+
 import Link from "next/link";
 import { datasetPath } from "@/lib/data/slug";
 import type { WorkbookTab } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
+import { carryFullscreen, inFullscreen } from "./fullscreen-carry";
 
 /**
  * The tabs of a workbook that was imported with several sheets, like the tabs at the bottom of Google Sheets:
@@ -19,6 +22,10 @@ export function WorkbookTabs({ tabs, currentId }: { tabs: readonly WorkbookTab[]
               <Link
                 href={datasetPath(tab.slug)}
                 aria-current={current ? "page" : undefined}
+                // A tab is another page: keep the reader in full screen if they are in it.
+                onClick={() => {
+                  if (!current && inFullscreen()) carryFullscreen();
+                }}
                 title={`${tab.label} · ${tab.rowCount.toLocaleString("en-US")} ${tab.rowCount === 1 ? "row" : "rows"}`}
                 className={cn(
                   "inline-flex min-h-11 max-w-56 items-center rounded-t-lg border border-b-0 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:min-h-9",
