@@ -723,7 +723,13 @@ export function DatasetManager({
           {searchBox}
           {filterButton}
           {addMenu}
-          <Button variant="outline" onClick={() => openCopilot()} aria-label="Ask AI" title="Ask AI (A)" className="h-11 gap-1.5 max-sm:px-3 sm:h-9">
+          <Button
+            variant="outline"
+            onClick={() => openCopilot()}
+            aria-label="Ask AI"
+            title="Ask AI (A)"
+            className="h-11 gap-1.5 border-primary/40 bg-primary/10 font-medium text-primary hover:bg-primary/20 hover:text-primary max-sm:px-3 sm:h-9 dark:bg-primary/15 dark:hover:bg-primary/25"
+          >
             <MessageSquare aria-hidden="true" />
             <span className="max-sm:sr-only">Ask AI</span>
           </Button>
