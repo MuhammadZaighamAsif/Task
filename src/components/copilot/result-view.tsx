@@ -1,7 +1,8 @@
 "use client";
 
 import { Fragment, useState, type ReactNode } from "react";
-import { AreaChart, BarChart3, BarChartHorizontal, Download, Filter as FilterIcon, LineChart, Maximize2, PieChart, Table2 } from "lucide-react";
+import { AreaChart, BarChart3, BarChartHorizontal, Check, Download, Filter as FilterIcon, LineChart, Maximize2, Pin, PieChart, Table2 } from "lucide-react";
+import { toast } from "sonner";
 import type { Column, QueryResult } from "@/lib/data/types";
 import { formatNumber } from "@/lib/ai/data-copilot";
 import { cn } from "@/lib/utils";
@@ -10,7 +11,8 @@ import { availableKinds, buildChart, formatGroupKey, formatGroupValue, withKind,
 import { ChartView } from "./chart-view";
 import { formatCell, rowsLabel } from "./format";
 import { useCurrentDatasetId } from "@/components/data/current-dataset";
-import { showRowsInTable } from "@/components/data/events";
+import { errorMessage, pinChart } from "@/components/data/api";
+import { notifyPinsChanged, showRowsInTable } from "@/components/data/events";
 import { formatValueResult, resultFilename, resultToCsv } from "./result-text";
 
 const PREVIEW_ROWS = 10;
@@ -366,11 +368,27 @@ export function downloadCsv(result: QueryResult): void {
 /** What to do with an answer: look at the rows behind it in the table, or take it into a spreadsheet. */
 function ResultActions({ result }: { result: QueryResult }) {
   const datasetId = useCurrentDatasetId();
+  const [pinned, setPinned] = useState(false);
+  // A chart that groups values can be kept on the sheet; answers saved before this existed carry no question to keep.
+  const pinPlan = result.kind === "groups" ? result.plan : undefined;
+  const canPin = datasetId !== null && pinPlan !== undefined && result.kind === "groups" && result.groups.length >= 2;
   const where = result.kind === "compare" ? undefined : result.where;
   // The table's filter builder has no "one of" filter; those answers stay as they are.
   const canShow = datasetId !== null && where !== undefined && where.filters.every((filter) => filter.op !== "in");
   const canDownload = resultToCsv(result) !== null;
-  if (!canShow && !canDownload) return null;
+  if (!canShow && !canDownload && !canPin) return null;
+
+  async function pin() {
+    if (!datasetId || !pinPlan || result.kind !== "groups") return;
+    try {
+      await pinChart(datasetId, { title: result.label.slice(0, 120), plan: pinPlan });
+      setPinned(true);
+      notifyPinsChanged(datasetId);
+      toast.success("Pinned to this sheet");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
 
   const partial = result.kind === "rows" && result.total > result.rows.length;
   return (
@@ -379,6 +397,12 @@ function ResultActions({ result }: { result: QueryResult }) {
         <button type="button" className={ACTION_BUTTON} onClick={() => showRowsInTable(datasetId, where)}>
           <FilterIcon aria-hidden="true" className="size-3.5" />
           Show these rows in the table
+        </button>
+      ) : null}
+      {canPin ? (
+        <button type="button" className={ACTION_BUTTON} onClick={() => void pin()} disabled={pinned}>
+          {pinned ? <Check aria-hidden="true" className="size-3.5" /> : <Pin aria-hidden="true" className="size-3.5" />}
+          {pinned ? "Pinned to this sheet" : "Pin to sheet"}
         </button>
       ) : null}
       {canDownload ? (

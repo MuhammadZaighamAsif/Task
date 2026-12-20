@@ -309,6 +309,7 @@ export function runQuery(rows: DataRow[], columns: Column[], plan: QueryPlan): Q
           ...(groupMeta ? { groupColumn: { ...groupMeta, ...(bucket ? { bucket } : {}) } } : {}),
           ...(valueMeta ? { valueColumn: valueMeta } : {}),
           fn,
+          plan: { filters: plan.filters.map((f) => ({ ...f })), match: plan.match, aggregate: { ...plan.aggregate } },
           ...(skipped > 0 ? { skipped } : {}),
           matched: matched.length,
           outOf: rows.length,

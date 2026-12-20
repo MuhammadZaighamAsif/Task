@@ -36,6 +36,7 @@ import {
 } from "./storage";
 import { HistoryPanel } from "./history-panel";
 import { ThinkingIndicator } from "./thinking-indicator";
+import { RecipesButton } from "./recipes-dialog";
 import { SheetPicker, type SheetChoice } from "./sheet-picker";
 import { GENERAL_SUGGESTIONS, buildSuggestions, type Suggestion } from "./suggestions";
 import { useChatThreads } from "./use-chat-threads";
@@ -713,12 +714,22 @@ export function CopilotPanel({
         ) : (
           <div className="flex flex-col gap-2">
             {datasetId ? (
-              <SheetPicker
-                currentId={datasetId}
-                selected={extraSheets}
-                onChange={(sheets) => setExtraPick({ forId: datasetId, sheets })}
-                disabled={sending}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <SheetPicker
+                  currentId={datasetId}
+                  selected={extraSheets}
+                  onChange={(sheets) => setExtraPick({ forId: datasetId, sheets })}
+                  disabled={sending}
+                />
+                <RecipesButton
+                  draft={input}
+                  disabled={sending}
+                  onUse={(prompt) => {
+                    onInput(prompt);
+                    focusInput(true);
+                  }}
+                />
+              </div>
             ) : null}
             <Composer
               value={input}

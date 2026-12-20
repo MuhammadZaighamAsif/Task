@@ -13,6 +13,8 @@ import type {
   Where,
 } from "@/lib/data/types";
 import type { ChartKind } from "@/components/copilot/chart-data";
+import type { AlertOp } from "@/lib/data/alerts";
+import type { Recipe } from "@/lib/data/recipes";
 import type { SheetSummary } from "@/lib/data/parse";
 import { LIMIT_REACHED, type LimitReachedBody } from "@/lib/plans";
 
@@ -294,4 +296,56 @@ export async function unpinChart(id: string, pinId: string): Promise<void> {
 
 export async function setPinnedKind(id: string, pinId: string, kind: ChartKind | null): Promise<void> {
   await request<unknown>(`${base(id)}/pins/${encodeURIComponent(pinId)}`, jsonInit("PATCH", { kind }));
+}
+
+/* -------------------------------- Alerts -------------------------------- */
+
+export type AlertData = {
+  id: string;
+  name: string;
+  plan: QueryPlan;
+  op: AlertOp;
+  threshold: number;
+  active: boolean;
+  notifyEmail: boolean;
+  /** The watched number right now, counted from the live rows (null when it can't be counted). */
+  value: number | null;
+  /** Whether it is over its line right now. */
+  triggered: boolean;
+};
+
+export async function fetchAlerts(id: string): Promise<AlertData[]> {
+  const body = await request<{ alerts: AlertData[] }>(`${base(id)}/alerts`, { cache: "no-store" });
+  return body.alerts;
+}
+
+export async function createAlert(
+  id: string,
+  input: { name: string; plan: QueryPlan; op: AlertOp; threshold: number; notifyEmail: boolean },
+): Promise<void> {
+  await request<unknown>(`${base(id)}/alerts`, jsonInit("POST", input));
+}
+
+export async function changeAlert(id: string, alertId: string, patch: { active?: boolean; notifyEmail?: boolean }): Promise<void> {
+  await request<unknown>(`${base(id)}/alerts/${encodeURIComponent(alertId)}`, jsonInit("PATCH", patch));
+}
+
+export async function deleteAlert(id: string, alertId: string): Promise<void> {
+  await request<unknown>(`${base(id)}/alerts/${encodeURIComponent(alertId)}`, { method: "DELETE" });
+}
+
+/* -------------------------------- Recipes ------------------------------- */
+
+export async function fetchRecipes(): Promise<Recipe[]> {
+  const body = await request<{ recipes: Recipe[] }>("/api/recipes", { cache: "no-store" });
+  return body.recipes;
+}
+
+export async function saveRecipe(prompt: string): Promise<Recipe> {
+  const body = await request<{ recipe: Recipe }>("/api/recipes", jsonInit("POST", { prompt }));
+  return body.recipe;
+}
+
+export async function deleteRecipe(id: string): Promise<void> {
+  await request<unknown>(`/api/recipes/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
