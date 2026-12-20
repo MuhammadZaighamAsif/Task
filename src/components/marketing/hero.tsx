@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { ArrowRight, Stethoscope } from "lucide-react";
+import { ArrowRight, Check, Sparkles, Stethoscope } from "lucide-react";
 import { ProductPreview } from "@/components/marketing/product-preview";
 import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
+
+const PROOF_POINTS = ["Totals calculated by code, not guessed", "Preview every change", "Undo in one click"];
 
 /** `id="hero"` is observed by the mobile sticky call-to-action bar. */
 export function Hero() {
@@ -20,10 +22,23 @@ export function Hero() {
       />
       <div className="mx-auto w-full max-w-6xl px-4 pt-12 pb-12 sm:px-6 sm:pt-20 sm:pb-20">
         <div className="mx-auto max-w-3xl text-center">
-          <p className="mx-auto inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-background/80 px-3 py-1 text-xs font-medium text-balance text-muted-foreground backdrop-blur sm:text-sm">
-            <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
-            <span>For {siteConfig.audience}</span>
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <p className="inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-background/80 px-3 py-1 text-xs font-medium text-balance text-muted-foreground backdrop-blur sm:text-sm">
+              <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+              <span>For {siteConfig.audience}</span>
+            </p>
+            <Link
+              href="/#features"
+              className="group inline-flex max-w-full items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-medium text-foreground outline-none backdrop-blur hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+            >
+              <Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <span>New: charts, alerts and share links</span>
+              <ArrowRight
+                className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+                aria-hidden="true"
+              />
+            </Link>
+          </div>
           <h1 className="mt-5 text-4xl font-semibold tracking-tight text-balance text-foreground sm:mt-6 sm:text-5xl lg:text-6xl">
             {siteConfig.tagline}
           </h1>
@@ -49,6 +64,14 @@ export function Hero() {
           <p className="mt-4 text-sm text-muted-foreground">
             No credit card needed. Your data stays private to your account, and you can export it whenever you like.
           </p>
+          <ul className="mx-auto mt-6 flex max-w-xl flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-foreground/80">
+            {PROOF_POINTS.map((point) => (
+              <li key={point} className="inline-flex items-center gap-1.5">
+                <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                {point}
+              </li>
+            ))}
+          </ul>
         </div>
         <div className="mt-12 sm:mt-16">
           <ProductPreview />

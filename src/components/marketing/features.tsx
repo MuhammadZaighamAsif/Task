@@ -1,12 +1,17 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  BarChart3,
+  BellRing,
+  BookMarked,
   Download,
   History,
+  Link2,
   MessageSquare,
   Sparkles,
   Stethoscope,
   Table2,
+  Undo2,
   Upload,
   type LucideIcon,
 } from "lucide-react";
@@ -16,14 +21,25 @@ import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
 
 /** Icon names that `siteConfig.features[].icon` may use. Unknown names fall back to Sparkles. */
-const ICONS: Record<string, LucideIcon> = { Download, History, MessageSquare, Stethoscope, Table2, Upload };
+const ICONS: Record<string, LucideIcon> = {
+  BarChart3,
+  BellRing,
+  BookMarked,
+  Download,
+  History,
+  Link2,
+  MessageSquare,
+  Stethoscope,
+  Table2,
+  Upload,
+};
 
 function iconFor(name: string): LucideIcon {
   return Object.hasOwn(ICONS, name) ? ICONS[name] : Sparkles;
 }
 
 /** Wide tiles carry a small illustration; `id` comes from `siteConfig.features`. */
-const WIDE_TILES = new Set(["ask", "health"]);
+const WIDE_TILES = new Set(["ask", "health", "charts", "alerts", "export", "history"]);
 
 function AskVisual() {
   return (
@@ -59,7 +75,123 @@ function HealthVisual() {
   );
 }
 
-const VISUALS: Record<string, () => ReactNode> = { ask: AskVisual, health: HealthVisual };
+/** Made-up monthly revenue, drawn as plain CSS bars so the tile needs no chart code or images. */
+const BARS = [
+  { month: "Jul", value: 46 },
+  { month: "Aug", value: 58 },
+  { month: "Sep", value: 52 },
+  { month: "Oct", value: 71 },
+  { month: "Nov", value: 84 },
+  { month: "Dec", value: 96 },
+];
+
+function ChartsVisual() {
+  return (
+    <div aria-hidden="true" className="rounded-xl border border-border bg-background p-3 text-[0.8125rem]">
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-xs font-medium text-foreground">Revenue by month</p>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
+          Pinned to sheet
+        </span>
+      </div>
+      <div className="mt-3 flex h-24 items-end gap-2">
+        {BARS.map((bar, index) => (
+          <div key={bar.month} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1.5">
+            <div
+              className={cn("w-full rounded-t-md", index === BARS.length - 1 ? "bg-primary" : "bg-primary/30")}
+              style={{ height: `${bar.value}%` }}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="mt-1.5 flex gap-2 text-[0.6875rem] text-muted-foreground">
+        {BARS.map((bar) => (
+          <span key={bar.month} className="min-w-0 flex-1 text-center">
+            {bar.month}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AlertsVisual() {
+  return (
+    <div aria-hidden="true" className="space-y-2 text-[0.8125rem]">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5">
+        <div className="min-w-0">
+          <p className="truncate font-medium text-foreground">Total owed</p>
+          <p className="truncate text-xs text-muted-foreground">Flag it when it is above 5,000</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="font-semibold text-foreground tabular-nums">6,240</p>
+          <p className="text-xs font-medium text-destructive">Tripped</p>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3 py-2.5">
+        <div className="min-w-0">
+          <p className="truncate font-medium text-foreground">Open orders</p>
+          <p className="truncate text-xs text-muted-foreground">Flag it when it is above 40</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="font-semibold text-foreground tabular-nums">27</p>
+          <p className="text-xs font-medium text-chart-3">OK</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ExportVisual() {
+  return (
+    <ul aria-hidden="true" className="grid grid-cols-3 gap-2 text-[0.8125rem]">
+      {[
+        { format: ".xlsx", note: "Excel" },
+        { format: ".csv", note: "Any tool" },
+        { format: ".pdf", note: "Report" },
+      ].map((item) => (
+        <li key={item.format} className="rounded-xl border border-border bg-background px-3 py-4 text-center">
+          <p className="text-lg font-semibold tracking-tight text-foreground">{item.format}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{item.note}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function HistoryVisual() {
+  const entries = [
+    { when: "Today, 10:42", what: "Marked 3 invoices Overdue", undo: true },
+    { when: "Today, 09:15", what: "Edited Amount on Row 12" },
+  ];
+  return (
+    <ul aria-hidden="true" className="divide-y divide-border rounded-xl border border-border bg-background text-[0.8125rem]">
+      {entries.map((entry) => (
+        <li key={entry.what} className="flex items-center gap-3 px-3 py-2.5">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-foreground">{entry.what}</span>
+            <span className="block text-xs text-muted-foreground">{entry.when}</span>
+          </span>
+          {entry.undo ? (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-foreground">
+              <Undo2 className="size-3.5" aria-hidden="true" />
+              Undo
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const VISUALS: Record<string, () => ReactNode> = {
+  ask: AskVisual,
+  health: HealthVisual,
+  charts: ChartsVisual,
+  alerts: AlertsVisual,
+  export: ExportVisual,
+  history: HistoryVisual,
+};
 
 export function Features() {
   return (
@@ -69,7 +201,7 @@ export function Features() {
           id="features-heading"
           eyebrow="Features"
           title="Keep your spreadsheet. Lose the spreadsheet problems."
-          description="Look things up, fix things and check things in the data you already have, without writing formulas or risking a bulk edit."
+          description="Look things up, chart them, watch them and share them from the data you already have, without writing formulas or risking a bulk edit."
         />
         <ul className="mt-10 grid gap-4 sm:mt-14 md:grid-cols-2 lg:grid-cols-4">
           {siteConfig.features.map((feature) => {
@@ -80,7 +212,7 @@ export function Features() {
               <li
                 key={feature.id}
                 className={cn(
-                  "flex flex-col rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary/40 sm:p-6",
+                  "flex flex-col rounded-2xl border border-border bg-card p-5 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-6",
                   wide && "md:col-span-2",
                 )}
               >
