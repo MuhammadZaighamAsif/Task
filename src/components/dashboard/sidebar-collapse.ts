@@ -27,6 +27,17 @@ function read(): boolean {
   }
 }
 
+/** The current choice, for event handlers (no React subscription). */
+export const isSidebarCollapsed = read;
+
+/** Ctrl+B (⌘B on a Mac), not while typing in a field and not with other modifiers. */
+export function isSidebarShortcut(
+  event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean },
+  typing: boolean,
+): boolean {
+  return !typing && event.key.toLowerCase() === "b" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+}
+
 /** Mirror the stored choice onto <html>. Also covers client-side arrivals, where the inline script does not run. */
 export function applySidebarAttribute(): void {
   if (read()) document.documentElement.setAttribute(ATTRIBUTE, "collapsed");

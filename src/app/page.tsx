@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { SignedOutToast } from "@/components/auth/signed-out-toast";
 import { Comparison } from "@/components/marketing/comparison";
 import { CtaBand } from "@/components/marketing/cta-band";
 import { Faq } from "@/components/marketing/faq";
@@ -56,6 +57,7 @@ export default function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(faqStructuredData(siteConfig.faq)) }} />
       <Suspense fallback={null}>
         <StickyCta />
+        <SignedOutToast />
       </Suspense>
     </>
   );
