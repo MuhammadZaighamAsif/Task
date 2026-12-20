@@ -9,6 +9,7 @@
  * Settings (all optional):  AI_EVAL_RUNS=3  tries each scenario three times; it passes when most tries do.
  *                           AI_EVAL_MIN=0.9 fraction of scenarios that must pass (default 0.85).
  *                           AI_EVAL_ONLY=rename  only scenarios whose id or title contains this text.
+ *                           AI_EVAL_THINKING=0   thinking budget in tokens (default: the model's own).
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -29,7 +30,18 @@ function loadEnvFile() {
   }
 }
 
-const liveAsk: Ask = ({ system, turns }) => generate({ system, turns, json: true, temperature: 0.2, maxOutputTokens: 1800, timeoutMs: 45_000 });
+const thinking = process.env.AI_EVAL_THINKING === undefined || process.env.AI_EVAL_THINKING === "" ? undefined : Number(process.env.AI_EVAL_THINKING);
+
+const liveAsk: Ask = ({ system, turns }) =>
+  generate({
+    system,
+    turns,
+    json: true,
+    temperature: 0.2,
+    maxOutputTokens: 1800,
+    timeoutMs: 45_000,
+    ...(thinking !== undefined && Number.isFinite(thinking) ? { thinkingBudget: thinking } : {}),
+  });
 
 type Row = { id: string; group: string; title: string; passed: number; runs: number; why: string };
 

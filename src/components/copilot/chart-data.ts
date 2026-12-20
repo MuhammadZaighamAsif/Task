@@ -27,8 +27,18 @@ export type ChartPoint = {
   other?: boolean;
 };
 
+/** How a chart is drawn. The data is the same for every kind; `availableKinds` says which suit it. */
+export type ChartKind = "bars" | "columns" | "line" | "area" | "donut";
+
 export type ChartSpec = {
-  kind: "bars" | "columns" | "line";
+  kind: ChartKind;
+  /** The points run along a time axis (dates), so they read left to right as a trend. */
+  temporal: boolean;
+  /** The points are parts of a whole (counts and sums), so shares and a donut make sense. */
+  additive: boolean;
+  /** The points added together, and as text; only for additive charts. */
+  total: number;
+  totalText: string | null;
   /** What is measured and how it is split, e.g. "Total Amount by Status". */
   title: string;
   points: ChartPoint[];
@@ -60,6 +70,17 @@ export function niceCeil(max: number): number {
   return step * power;
 }
 
+/** A round axis for `max`: ticks at 0 and evenly spaced round steps, with about `want` of them. */
+export function niceAxis(max: number, want: number): { top: number; ticks: number[] } {
+  if (!(max > 0) || !Number.isFinite(max)) return { top: 1, ticks: [0, 1] };
+  const raw = max / Math.max(1, want - 1);
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const unit = raw / power;
+  const step = (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 2.5 ? 2.5 : unit <= 5 ? 5 : 10) * power;
+  const count = Math.max(1, Math.ceil(max / step - 1e-9));
+  return { top: step * count, ticks: Array.from({ length: count + 1 }, (_, i) => step * i) };
+}
+
 function keyLabel(key: CellValue): string {
   if (key === null || key === "") return "(empty)";
   if (typeof key === "boolean") return key ? "Yes" : "No";
@@ -85,15 +106,44 @@ function summarise(title: string, points: readonly ChartPoint[], note: string | 
   return `${title}. ${listed.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}.${note ? ` ${note}` : ""}`;
 }
 
+const KIND_NOUNS: Record<ChartKind, string> = { bars: "Bar", columns: "Column", line: "Line", area: "Area", donut: "Donut" };
+
 function chartFor(
-  kind: ChartSpec["kind"],
+  kind: ChartKind,
   title: string,
   points: ChartPoint[],
   note: string | null,
-  noun: string,
+  flags: { temporal: boolean; additive: boolean; format?: (value: number) => string },
 ): ChartSpec {
   const max = Math.max(0, ...points.map((p) => p.value));
-  return { kind, title, points, max, note, summary: `${noun} chart of ${summarise(title, points, note)}` };
+  const total = flags.additive ? points.reduce((sum, p) => sum + p.value, 0) : 0;
+  return {
+    kind,
+    temporal: flags.temporal,
+    additive: flags.additive,
+    total,
+    totalText: flags.additive && flags.format ? flags.format(total) : null,
+    title,
+    points,
+    max,
+    note,
+    summary: `${KIND_NOUNS[kind]} chart of ${summarise(title, points, note)}`,
+  };
+}
+
+/** The ways this data can be drawn, best first. A donut only for a few positive parts of a whole. */
+export function availableKinds(spec: ChartSpec): ChartKind[] {
+  if (spec.temporal) return ["columns", "line", "area"];
+  const kinds: ChartKind[] = ["bars"];
+  if (spec.points.length <= 6) kinds.push("columns");
+  if (spec.additive && spec.points.length >= 2 && spec.points.length <= 8 && spec.points.every((p) => p.value > 0)) kinds.push("donut");
+  return kinds;
+}
+
+/** The same chart drawn another way (the summary changes with it). */
+export function withKind(spec: ChartSpec, kind: ChartKind): ChartSpec {
+  if (spec.kind === kind) return spec;
+  return { ...spec, kind, summary: spec.summary.replace(/^\w+ chart of/, `${KIND_NOUNS[kind]} chart of`) };
 }
 
 type Groups = Extract<QueryResult, { kind: "groups" }>;
@@ -134,7 +184,7 @@ function groupsChart(result: Groups): ChartSpec | null {
     });
     const skipped = result.groups.length - dated.length;
     const note = skipped > 0 ? `${skipped} ${skipped === 1 ? "group" : "groups"} without a date ${skipped === 1 ? "is" : "are"} only in the table.` : null;
-    return chartFor(dated.length <= MAX_COLUMNS ? "columns" : "line", result.label, points, note, dated.length <= MAX_COLUMNS ? "Column" : "Line");
+    return chartFor(dated.length <= MAX_COLUMNS ? "columns" : "line", result.label, points, note, { temporal: true, additive: result.fn === "count" || result.fn === "sum", format });
   }
 
   const sorted = [...result.groups].sort((a, b) => b.value - a.value);
@@ -156,7 +206,8 @@ function groupsChart(result: Groups): ChartSpec | null {
       note = `${hidden.length} more ${hidden.length === 1 ? "group is" : "groups are"} in the table.`;
     }
   }
-  return chartFor("bars", result.label, points, note, "Bar");
+  // The "Other" bar is a true total only when it exists; with hidden groups left out, the parts are not the whole.
+  return chartFor("bars", result.label, points, note, { temporal: false, additive: (result.fn === "count" || result.fn === "sum") && hidden.length === 0 || points.some((p) => p.other), format });
 }
 
 const LABEL_TYPES: readonly ColumnType[] = ["text", "email", "phone", "url"];
@@ -184,7 +235,7 @@ function rowsChart(result: Extract<QueryResult, { kind: "rows" }>): ChartSpec | 
   const title = `${result.sort.direction === "desc" ? "Highest" : "Lowest"} ${points.length} by ${valueColumn.label}`;
   const cut = all.length - points.length;
   const note = cut > 0 ? `${cut} more ${cut === 1 ? "row is" : "rows are"} in the table.` : null;
-  return chartFor("bars", title, points, note, "Bar");
+  return chartFor("bars", title, points, note, { temporal: false, additive: false });
 }
 
 /** A chart for this result, or null when a table is the better (or only) view. */

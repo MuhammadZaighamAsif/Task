@@ -39,6 +39,11 @@ export type AiRequest = {
   temperature: number;
   maxOutputTokens: number;
   timeoutMs: number;
+  /**
+   * Tokens the model may spend "thinking" before it answers. 0 turns thinking off, which is much faster
+   * for simple structured picks (about 2 seconds instead of 15). Leave unset for the model's default.
+   */
+  thinkingBudget?: number;
 };
 
 const SAFETY_FINISH_REASONS = new Set([
@@ -170,6 +175,7 @@ async function attempt(apiKey: string, model: string, request: AiRequest, timeou
         temperature: request.temperature,
         maxOutputTokens: request.maxOutputTokens,
         abortSignal: controller.signal,
+        ...(request.thinkingBudget !== undefined ? { thinkingConfig: { thinkingBudget: request.thinkingBudget } } : {}),
         ...(request.jsonSchema
           ? { responseMimeType: "application/json", responseJsonSchema: request.jsonSchema }
           : request.json

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Column, DataRow, QueryResult } from "@/lib/data/types";
-import { MAX_BARS, buildChart, dateKeyLabel, formatCompact, niceCeil } from "./chart-data";
+import { MAX_BARS, availableKinds, buildChart, dateKeyLabel, formatCompact, niceAxis, niceCeil, withKind } from "./chart-data";
 
 type Groups = Extract<QueryResult, { kind: "groups" }>;
 
@@ -162,8 +162,75 @@ describe("scale helpers", () => {
     expect(niceCeil(0.034)).toBeCloseTo(0.05);
     expect(niceCeil(100)).toBe(100);
   });
+
+  it("builds a round axis", () => {
+    expect(niceAxis(2_688_300, 5)).toEqual({ top: 3_000_000, ticks: [0, 1_000_000, 2_000_000, 3_000_000] });
+    expect(niceAxis(0, 3)).toEqual({ top: 1, ticks: [0, 1] });
+    expect(niceAxis(100, 3).ticks).toEqual([0, 50, 100]);
+  });
   it("formats compact numbers", () => {
     expect(formatCompact(1200)).toBe("1.2K");
     expect(formatCompact(3_400_000)).toBe("3.4M");
+  });
+});
+
+describe("chart kinds", () => {
+  const category = (pairs: [string | null, number][], extra: Partial<Groups> = {}) => buildChart(groups(pairs, extra));
+  const monthly = (pairs: [string, number][]) =>
+    buildChart({
+      kind: "groups",
+      label: "Total by Date (per month)",
+      fn: "sum",
+      groupColumn: { label: "Date", type: "date", bucket: "month" },
+      groups: pairs.map(([key, value]) => ({ key, value })),
+    });
+
+  it("offers bars, columns and a donut for a few parts of a whole", () => {
+    const chart = category([["Paid", 5], ["Unpaid", 3], ["Late", 2]]);
+    expect(chart).toMatchObject({ temporal: false, additive: true, total: 10 });
+    expect(availableKinds(chart!)).toEqual(["bars", "columns", "donut"]);
+  });
+
+  it("offers no donut for averages, many groups, or zero parts, and no columns for many categories", () => {
+    const avg = category([["A", 5], ["B", 3]], { fn: "avg" });
+    expect(avg?.additive).toBe(false);
+    expect(availableKinds(avg!)).toEqual(["bars", "columns"]);
+    const many = category(Array.from({ length: 9 }, (_, i): [string, number] => [`G${i}`, i + 1]));
+    expect(availableKinds(many!)).toEqual(["bars"]);
+    const zero = category([["A", 5], ["B", 0]]);
+    expect(availableKinds(zero!)).not.toContain("donut");
+  });
+
+  it("offers columns, line and area for a trend, never a donut", () => {
+    const chart = monthly([["2026-01", 10], ["2026-02", 20], ["2026-03", 15]]);
+    expect(chart?.temporal).toBe(true);
+    expect(availableKinds(chart!)).toEqual(["columns", "line", "area"]);
+  });
+
+  it("keeps the numbers and renames the chart when drawn another way", () => {
+    const chart = category([["Paid", 5], ["Unpaid", 3]])!;
+    const donut = withKind(chart, "donut");
+    expect(donut.kind).toBe("donut");
+    expect(donut.points).toBe(chart.points);
+    expect(donut.summary.startsWith("Donut chart of")).toBe(true);
+    expect(withKind(chart, "bars")).toBe(chart);
+  });
+
+  it("does not treat a top-N list of rows as parts of a whole", () => {
+    const rows = buildChart({
+      kind: "rows",
+      total: 2,
+      sort: { column: "amount", direction: "desc" },
+      columns: [
+        { key: "name", label: "Name", type: "text" },
+        { key: "amount", label: "Amount", type: "number" },
+      ],
+      rows: [
+        { id: "1", position: 0, updatedAt: "", data: { name: "A", amount: 9 } },
+        { id: "2", position: 1, updatedAt: "", data: { name: "B", amount: 4 } },
+      ],
+    });
+    expect(rows?.additive).toBe(false);
+    expect(availableKinds(rows!)).not.toContain("donut");
   });
 });

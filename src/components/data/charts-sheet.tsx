@@ -12,7 +12,7 @@ import { onDatasetChanged, openCopilot } from "./events";
 type State =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "ready"; data: ChartSuggestions; stale: boolean }
+  | { status: "ready"; data: ChartSuggestions; stale: boolean; /** The AI's picks are still on their way. */ aiPending: boolean }
   | { status: "error"; message: string };
 
 /**
@@ -24,14 +24,31 @@ export function ChartsSheet({ datasetId, open, onOpenChange }: { datasetId: stri
   const requested = useRef(0);
   const started = useRef(false);
 
-  /** Fetches the charts and shows them. Only sets state after the answer arrives. */
+  /**
+   * Shows the charts code picked straight away (instant, free), then swaps in the full set once the AI's picks
+   * arrive. Only sets state after an answer comes back.
+   */
   const run = useCallback(async () => {
     const ticket = ++requested.current;
+    const full = fetchChartSuggestions(datasetId, "full");
+    full.catch(() => undefined);
     try {
-      const data = await fetchChartSuggestions(datasetId);
-      if (ticket === requested.current) setState({ status: "ready", data, stale: false });
+      const quick = await fetchChartSuggestions(datasetId, "auto");
+      if (ticket !== requested.current) return;
+      setState({ status: "ready", data: quick, stale: false, aiPending: true });
+    } catch {
+      // The quick set failed; the full one may still arrive.
+    }
+    try {
+      const data = await full;
+      if (ticket === requested.current) setState({ status: "ready", data, stale: false, aiPending: false });
     } catch (failure) {
-      if (ticket === requested.current) setState({ status: "error", message: errorMessage(failure) });
+      if (ticket !== requested.current) return;
+      setState((current) =>
+        current.status === "ready"
+          ? { ...current, aiPending: false, data: { ...current.data, note: "The AI's picks couldn't load. These come from your data directly." } }
+          : { status: "error", message: errorMessage(failure) },
+      );
     }
   }, [datasetId]);
 
@@ -90,6 +107,12 @@ export function ChartsSheet({ datasetId, open, onOpenChange }: { datasetId: stri
 
           {state.status === "ready" ? (
             <>
+              {state.aiPending ? (
+                <p role="status" className="flex items-center gap-2 rounded-lg bg-primary/5 px-3 py-2 text-sm text-muted-foreground">
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin text-primary" />
+                  Adding the AI&apos;s picks…
+                </p>
+              ) : null}
               {state.data.note ? <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{state.data.note}</p> : null}
               {state.data.charts.map((chart) => (
                 <ChartCard key={chart.id} chart={chart} />
@@ -107,7 +130,7 @@ export function ChartsSheet({ datasetId, open, onOpenChange }: { datasetId: stri
                   <Sparkles aria-hidden="true" />
                   Ask for a different chart
                 </Button>
-                <Button type="button" variant="ghost" className="h-11 gap-1.5 text-muted-foreground sm:h-9" onClick={() => load()} disabled={busy}>
+                <Button type="button" variant="ghost" className="h-11 gap-1.5 text-muted-foreground sm:h-9" onClick={() => load()} disabled={busy || state.aiPending}>
                   <RefreshCw aria-hidden="true" className={cn(busy && "animate-spin")} />
                   Suggest again
                 </Button>

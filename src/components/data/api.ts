@@ -228,7 +228,10 @@ export type ChartCardData = { id: string; title: string; reason: string; source:
 
 export type ChartSuggestions = { charts: ChartCardData[]; ai: boolean; note: string | null };
 
-/** Ask for the charts that suit this sheet (uses one AI message when the AI picks them). */
-export async function fetchChartSuggestions(id: string): Promise<ChartSuggestions> {
-  return request<ChartSuggestions>(`${base(id)}/charts`, { method: "POST" });
+/**
+ * Ask for the charts that suit this sheet. "auto" is instant and free (picked by code); "full" adds the AI's picks
+ * and uses one AI message.
+ */
+export async function fetchChartSuggestions(id: string, mode: "auto" | "full" = "full"): Promise<ChartSuggestions> {
+  return request<ChartSuggestions>(`${base(id)}/charts${mode === "auto" ? "?mode=auto" : ""}`, { method: "POST" });
 }
