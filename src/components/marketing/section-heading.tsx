@@ -19,7 +19,10 @@ export function SectionHeading({
   return (
     <div className={cn("max-w-2xl", align === "center" && "mx-auto text-center", className)}>
       {eyebrow ? (
-        <p className="text-sm font-medium tracking-wide text-foreground/70 uppercase">{eyebrow}</p>
+        <p className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold tracking-wider text-primary uppercase dark:text-foreground/80">
+          <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+          {eyebrow}
+        </p>
       ) : null}
       <h2
         id={id}
